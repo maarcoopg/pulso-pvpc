@@ -5,7 +5,7 @@ Un modelo lineal con penalización L1 por horizonte (D+2..D+7) y hora de reloj d
 (``pulso.features``, construida por corte original), imputa nulos con la mediana de
 entrenamiento y estandariza cada variable antes del LASSO.
 
-En qué difiere de LEAR (Lago, De Ridder, De Schutter, Applied Energy 2021):
+En qué difiere de LEAR (Lago, Marcjasz, De Schutter y Weron, Applied Energy 293, 2021):
 
 - **Horizonte.** LEAR pronostica el día siguiente (day-ahead) con los precios de D-1, D-2,
   D-3 y D-7. Aquí el objetivo es D+2..D+7 desde la ejecución de las 14:00 de D, así que
