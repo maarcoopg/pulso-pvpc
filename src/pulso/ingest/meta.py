@@ -27,14 +27,17 @@ META_COLUMNS = ["start_local", "published_utc", "published_estimated", "download
 # - PVPC: REE publica los precios del día siguiente hacia las 20:15 de D-1.
 OMIE_PUBLICATION_LOCAL = time(13, 0)
 PVPC_PUBLICATION_LOCAL = time(20, 15)
-# - Demanda real: REE la actualiza casi en tiempo real; regla conservadora: 15 min
-#   después del final de la hora.
-DEMAND_PUBLICATION_LAG = pd.Timedelta(hours=1, minutes=15)
+# - Demanda real (REData ``demanda/evolucion``): NO es tiempo real. Medido el 2026-12-01 a
+#   las 10:41 Madrid: el último día completo disponible era el 26-nov (D-5) y el 27-nov aún
+#   no aparecía (D-4). Regla conservadora: el día local X se considera publicado a las
+#   00:00 Madrid de X+6 (fin del día X+5). Mejor pasarse de tarde que filtrar el futuro.
+DEMAND_PUBLICATION_DELAY_DAYS = 6
+DEMAND_PUBLICATION_LOCAL = time(0, 0)
 
 PUBLICATION_RULES = {
     "omie": "13:00 Madrid del día anterior a la entrega",
     "pvpc": "20:15 Madrid del día anterior a la entrega",
-    "demand": "fin de la hora + 15 min",
+    "demand": "00:00 Madrid del sexto día tras la entrega (retraso medido ~5 días)",
 }
 
 
@@ -43,12 +46,26 @@ def utc_now() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC").floor("s")
 
 
-def day_ahead_publication(start_utc: pd.Series, at: time) -> pd.Series:
-    """Hora (UTC) de publicación estimada: ``at`` en hora de Madrid del día anterior."""
+def local_day_publication(start_utc: pd.Series, days: int, at: time) -> pd.Series:
+    """Hora (UTC) de publicación estimada: ``at`` en hora de Madrid del día local del dato
+    desplazado ``days`` días (-1 = día anterior a la entrega)."""
     local_midnight = start_utc.dt.tz_convert(MARKET_TZ).dt.tz_localize(None).dt.normalize()
     offset = pd.Timedelta(hours=at.hour, minutes=at.minute)
-    naive = local_midnight - pd.Timedelta(days=1) + offset
+    naive = local_midnight + pd.Timedelta(days=days) + offset
+    # Las horas de publicación elegidas nunca caen en la franja 02:00-03:00 de cambio de hora.
     return naive.dt.tz_localize(MARKET_TZ).dt.tz_convert("UTC")
+
+
+def day_ahead_publication(start_utc: pd.Series, at: time) -> pd.Series:
+    """Hora (UTC) de publicación estimada: ``at`` en hora de Madrid del día anterior."""
+    return local_day_publication(start_utc, -1, at)
+
+
+def demand_publication(start_utc: pd.Series) -> pd.Series:
+    """Publicación estimada de la demanda real (ver ``DEMAND_PUBLICATION_DELAY_DAYS``)."""
+    return local_day_publication(
+        start_utc, DEMAND_PUBLICATION_DELAY_DAYS, DEMAND_PUBLICATION_LOCAL
+    )
 
 
 def annotate(df: pd.DataFrame, rule_utc: pd.Series) -> pd.DataFrame:

@@ -1,0 +1,28 @@
+{
+  "models": [
+    "lag7_weekly",
+    "persistence_last_day"
+  ],
+  "interval": {
+    "start_date": "2025-11-25",
+    "end_date": "2026-11-24"
+  },
+  "horizons": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "refit_every_days": 28,
+  "cutoff": {
+    "run_time_local": "14:00",
+    "timezone": "Europe/Madrid",
+    "first_utc": "2025-11-25T13:00:00+00:00",
+    "last_utc": "2026-11-24T13:00:00+00:00",
+    "publication_rule": "published_utc <= cutoff_utc"
+  },
+  "run_date_utc": "2026-12-01T09:52:10.254457+00:00",
+  "git_version": "87c1a19ee54b5feb049cd3503369e6272c05aece"
+}

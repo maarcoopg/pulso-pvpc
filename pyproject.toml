@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 pulso-ingest = "pulso.ingest.cli:main"
+pulso-backtest = "pulso.backtest.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

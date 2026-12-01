@@ -10,3 +10,7 @@ __pycache__/
 .ruff_cache/
 build/
 dist/
+
+# Restos de pytest creados por el sandbox de Codex
+.pytest-cache/
+.pytest-tmp*/

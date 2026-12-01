@@ -14,12 +14,13 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
 from pulso.config import REDATA_BASE_URL, REDATA_PENINSULAR_GEO_ID
-from pulso.ingest import http, meta
+from pulso.ingest import http, meta, storage
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ def _pvpc_rule(start_utc: pd.Series) -> pd.Series:
 
 
 def _demand_rule(start_utc: pd.Series) -> pd.Series:
-    return start_utc + meta.DEMAND_PUBLICATION_LAG
+    return meta.demand_publication(start_utc)
 
 
 def _fetch(
@@ -143,3 +144,17 @@ def fetch_demand(start: date, end: date) -> pd.DataFrame:
         "geo_ids": REDATA_PENINSULAR_GEO_ID,
     }
     return _fetch("demanda/evolucion", "Demanda", "demand_mw", start, end, extra, _demand_rule)
+
+
+def reannotate_demand(directory: Path) -> list[Path]:
+    """Recalcula ``published_utc`` de la demanda guardada con la regla vigente.
+
+    Conserva ``downloaded_utc`` (si se descargó antes de la hora de la regla, esa hora
+    observada sigue mandando). Devuelve los ficheros reescritos.
+    """
+    stored = storage.read_dataset(directory)
+    if stored.empty:
+        return []
+    columns = list(stored.columns)
+    out = meta.annotate(stored, _demand_rule(stored["start_utc"]))[columns]
+    return storage.upsert_by_year(out, directory, preserve=())
