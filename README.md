@@ -2,7 +2,7 @@
 
 Pronóstico del precio horario de la electricidad en España (mercado diario de OMIE) a 2–7 días vista, con un backtest walk-forward de un año completo que solo usa los datos publicados en el momento de cada pronóstico.
 
-**Demo:** {{URL_DEMO}}
+**Demo:** https://pulso-pvpc.streamlit.app
 
 ![Vista de escritorio de la web Pulso PVPC](docs/img/escritorio.png)
 
@@ -173,4 +173,4 @@ MIT. Ver [LICENSE](LICENSE).
 
 ## Autor
 
-{{AUTOR}} · {{LINKEDIN}}
+Marco Padilla Gómez · https://www.linkedin.com/in/marco-padilla-gomez/

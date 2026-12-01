@@ -32,8 +32,8 @@ from datos import (
 )
 from estilo import inyectar_css, paleta
 
-AUTOR = "{{AUTOR}}"
-LINKEDIN = "{{LINKEDIN}}"
+AUTOR = "Marco Padilla Gómez"
+LINKEDIN = "https://www.linkedin.com/in/marco-padilla-gomez/"
 
 st.set_page_config(
     page_title="Pulso PVPC · pronóstico del precio de la electricidad",
