@@ -1,0 +1,50 @@
+{
+  "allow_future": false,
+  "future_cutoff": false,
+  "model_version": "28114af6d56f",
+  "params_hash": "167a01546921f5520da701e793740d58c7fab62b06de16dccea24b2ce944df28",
+  "run_date": "2026-12-01",
+  "cutoff_utc": "2026-12-01T13:00:00+00:00",
+  "run_time_local": "14:00",
+  "timezone": "Europe/Madrid",
+  "publication_rule": "published_utc <= cutoff_utc",
+  "git_version": "28114af6d56f76277d0235e11ac6e0985f479f77",
+  "hyperparameters": {
+    "lgbm_direct": {
+      "n_estimators": 150,
+      "learning_rate": 0.05,
+      "num_leaves": 4,
+      "min_child_samples": 300,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 30.0,
+      "train_window_days": null
+    }
+  },
+  "quantiles": [
+    0.1,
+    0.9
+  ],
+  "conformal": true,
+  "seed": 42,
+  "omie_d1_published": true,
+  "warnings": [],
+  "data_until": {
+    "spot_hourly": {
+      "rows": 51888,
+      "start_utc": "2026-12-02T22:00:00+00:00",
+      "published_utc": "2026-12-01T12:00:00+00:00"
+    },
+    "redata_demand": {
+      "rows": 51744,
+      "start_utc": "2026-11-26T22:00:00+00:00",
+      "published_utc": "2026-12-01T09:31:14+00:00"
+    },
+    "redata_pvpc": {
+      "rows": 48241,
+      "start_utc": "2026-12-01T22:00:00+00:00",
+      "published_utc": "2026-11-30T19:15:00+00:00"
+    }
+  }
+}
