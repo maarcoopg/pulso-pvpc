@@ -148,6 +148,8 @@ st.html(f"""
   {svg_pulso(serie_pulso)}
   <div class="p-stats">{stats}</div>
   <p class="p-meta">Actualizado {fecha_larga(run_date)} · corte {escape(CORTE)} (hora peninsular)</p>
+  <p class="p-meta">Versión 1 · modelo sin datos meteorológicos. En desarrollo: previsión de
+  viento, radiación solar y temperatura como variables del modelo.</p>
 </section>
 """)
 
