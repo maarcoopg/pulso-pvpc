@@ -1,0 +1,6 @@
+# Dependencias para Streamlit Community Cloud (la web solo lee data/outputs/).
+# Instala el paquete local (pulso) con el extra "app": streamlit + plotly.
+# Sin -e a propósito: la instalación normal es la más fiable en Cloud, y la ruta de
+# datos no depende de dónde quede instalado el paquete, porque app/datos.py fija
+# PULSO_DATA_DIR=<raíz del repo>/data (desde __file__) antes de importar nada.
+.[app]

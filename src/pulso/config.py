@@ -7,10 +7,20 @@ from datetime import date
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+
 # --- Rutas -----------------------------------------------------------------
-PROJECT_ROOT: Path = Path(__file__).resolve().parents[2]
-# PULSO_DATA_DIR permite apuntar a otra carpeta (tests, instalación no editable).
-DATA_DIR: Path = Path(os.environ.get("PULSO_DATA_DIR", PROJECT_ROOT / "data"))
+def _find_project_root() -> Path:
+    for start in (Path(__file__).resolve().parent, Path.cwd().resolve()):
+        for candidate in (start, *start.parents):
+            if (candidate / "pyproject.toml").is_file():
+                return candidate
+    return Path.cwd().resolve()
+
+
+PROJECT_ROOT: Path = _find_project_root()
+DATA_DIR: Path = Path(
+    os.environ.get("PULSO_DATA_DIR", PROJECT_ROOT / "data"),
+).expanduser().resolve()
 RAW_DIR: Path = DATA_DIR / "raw"
 PROCESSED_DIR: Path = DATA_DIR / "processed"
 OUTPUTS_DIR: Path = DATA_DIR / "outputs"

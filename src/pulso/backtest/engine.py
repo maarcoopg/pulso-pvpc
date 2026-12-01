@@ -91,6 +91,34 @@ def _validate(prediction: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     return ordered
 
 
+def prepare_data(data: DataBundle) -> dict[str, pd.DataFrame]:
+    """Normaliza publicaciones y elimina el objetivo reservado antes del corte."""
+    prepared = {}
+    for name, frame in data.items():
+        frame = frame.drop(columns="y", errors="ignore").copy()
+        if frame.empty:
+            prepared[name] = frame
+            continue
+        if "published_utc" not in frame:
+            raise ValueError(f"{name}: falta published_utc")
+        frame["published_utc"] = _utc(frame["published_utc"], f"{name}.published_utc")
+        prepared[name] = frame.sort_values(
+            ["published_utc", "start_utc"],
+            kind="stable",
+        ).reset_index(drop=True)
+    return prepared
+
+
+def as_of(prepared: DataBundle, cutoff: pd.Timestamp) -> dict[str, pd.DataFrame]:
+    """Vista de datos preparados con publicación inclusiva al corte."""
+    return {
+        name: (frame if frame.empty else frame.iloc[
+            :frame["published_utc"].searchsorted(cutoff, side="right")
+        ]).copy(deep=True)
+        for name, frame in prepared.items()
+    }
+
+
 def run_backtest(
     forecasters: Sequence[Forecaster],
     data: DataBundle,
@@ -121,19 +149,7 @@ def run_backtest(
     run_time = time.fromisoformat(run_time_local)
     if run_time.tzinfo is not None:
         raise ValueError("run_time_local debe ser una hora local sin zona")
-    prepared = {}
-    for name, frame in data.items():
-        frame = frame.drop(columns="y", errors="ignore").copy()
-        if frame.empty:
-            prepared[name] = frame
-            continue
-        if "published_utc" not in frame:
-            raise ValueError(f"{name}: falta published_utc")
-        frame["published_utc"] = _utc(frame["published_utc"], f"{name}.published_utc")
-        prepared[name] = frame.sort_values(
-            ["published_utc", "start_utc"],
-            kind="stable",
-        ).reset_index(drop=True)
+    prepared = prepare_data(data)
     if "spot_hourly" not in prepared or prepared["spot_hourly"].empty:
         raise ValueError("Se requiere spot_hourly con reales")
     actual = prepared["spot_hourly"][["start_utc", "price_es"]].copy()
@@ -173,17 +189,7 @@ def run_backtest(
             )
             .tz_convert("UTC")
         )
-        visible = {
-            name: frame
-            if frame.empty
-            else frame.iloc[
-                : frame["published_utc"].searchsorted(
-                    cutoff,
-                    side="right",
-                )
-            ]
-            for name, frame in prepared.items()
-        }
+        visible = as_of(prepared, cutoff)
         expected = expected_by_day[run_date]
         for model in models:
             try:
