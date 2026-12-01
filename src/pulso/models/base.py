@@ -25,6 +25,10 @@ PREDICTION_COLUMNS: tuple[str, ...] = (
     "yhat",
 )
 
+#: Columnas opcionales de cuantiles (P10/P90; ``yhat`` actúa como P50).
+#: El motor las conserva si existen y calcula pinball loss y cobertura.
+QUANTILE_COLUMNS: tuple[str, ...] = ("yhat_p10", "yhat_p90")
+
 
 @runtime_checkable
 class Forecaster(Protocol):

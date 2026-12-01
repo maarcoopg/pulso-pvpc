@@ -20,6 +20,14 @@ def rmse(y: Sequence[float], yhat: Sequence[float]) -> float:
     return float(np.sqrt(np.mean((np.asarray(y) - np.asarray(yhat)) ** 2)))
 
 
+def pinball_loss(y: Sequence[float], yhat: Sequence[float], quantile: float) -> float:
+    """Mean quantile loss (P50 is half the MAE)."""
+    if not 0 < quantile < 1:
+        raise ValueError("quantile must be between zero and one")
+    residual = np.asarray(y) - np.asarray(yhat)
+    return float(np.mean(np.maximum(quantile * residual, (quantile - 1) * residual)))
+
+
 def skill(mae_model: float, mae_ref: float) -> float:
     """1 - MAE/MAE_ref; NaN si la referencia tiene error cero."""
     return float(1 - mae_model / mae_ref) if mae_ref != 0 else float("nan")
@@ -61,11 +69,31 @@ def metric_table(
     if set(by) - {"horizon", "hour", "month"}:
         raise ValueError("Agrupaciones permitidas: horizon, hour, month")
     error = frame["yhat"] - frame["y"]
-    frame["absolute_error"], frame["squared_error"] = error.abs(), error ** 2
+    frame["absolute_error"], frame["squared_error"] = error.abs(), error**2
     groups = ["model", *by]
     table = frame.groupby(groups, as_index=False).agg(
-        n=("y", "size"), mae=("absolute_error", "mean"), mse=("squared_error", "mean"),
+        n=("y", "size"),
+        mae=("absolute_error", "mean"),
+        mse=("squared_error", "mean"),
     )
+    quantile_metrics = {}
+    for suffix, column, q in (
+        ("p10", "yhat_p10", 0.1),
+        ("p50", "yhat", 0.5),
+        ("p90", "yhat_p90", 0.9),
+    ):
+        if column in frame:
+            residual = frame.y - frame[column]
+            name = f"pinball_{suffix}"
+            frame[name] = np.maximum(q * residual, (q - 1) * residual)
+            quantile_metrics[name] = (name, "mean")
+    if {"yhat_p10", "yhat_p90"}.issubset(frame):
+        valid = frame[["yhat_p10", "yhat_p90"]].notna().all(axis=1)
+        frame["coverage_p10_p90"] = (
+            ((frame.y >= frame.yhat_p10) & (frame.y <= frame.yhat_p90)).astype(float).where(valid)
+        )
+        quantile_metrics["coverage_p10_p90"] = ("coverage_p10_p90", "mean")
+    table = table.merge(frame.groupby(groups, as_index=False).agg(**quantile_metrics), on=groups)
     table["rmse"] = np.sqrt(table.pop("mse"))
     baseline = table.loc[table["model"].eq(reference_model), [*by, "mae"]]
     if by:
@@ -78,13 +106,16 @@ def metric_table(
 
 
 def summary_table(
-    predictions: pd.DataFrame, reference_model: str = "persistence_last_day",
+    predictions: pd.DataFrame,
+    reference_model: str = "persistence_last_day",
 ) -> pd.DataFrame:
     """Tabla larga con resumen global, por horizonte, hora local y año-mes."""
     tables = []
     for dimension in ("global", "horizon", "hour", "month"):
         table = metric_table(
-            predictions, reference_model, () if dimension == "global" else (dimension,),
+            predictions,
+            reference_model,
+            () if dimension == "global" else (dimension,),
         )
         table.insert(0, "dimension", dimension)
         table.insert(1, "value", "all" if dimension == "global" else table.pop(dimension))

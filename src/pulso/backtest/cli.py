@@ -6,6 +6,7 @@ import argparse
 import json
 import subprocess
 from datetime import UTC, date, datetime
+from importlib import import_module
 from pathlib import Path
 
 import pandas as pd
@@ -40,16 +41,47 @@ def last_complete_day(spot: pd.DataFrame) -> pd.Timestamp:
 def _git_version() -> str | None:
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent,
-            stderr=subprocess.DEVNULL, text=True, timeout=5,
+            ["git", "rev-parse", "HEAD"],
+            cwd=Path(__file__).resolve().parent,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
         ).strip()
     except (OSError, subprocess.SubprocessError):
         return None
 
 
+def _load_models(names):
+    """Import optional model dependencies only when requested."""
+    registry = {
+        "lgbm": ("pulso.models.lgbm", "LightGBMDirect"),
+        "lasso_ar": ("pulso.models.lasso_ar", "LassoAR"),
+    }
+    models = []
+    for name in dict.fromkeys(names):
+        if name == "lag7":
+            models.append(Lag7Weekly())
+        elif name == "persistence":
+            models.append(PersistenceLastDay())
+        else:
+            module, cls = registry[name]
+            try:
+                constructor = getattr(import_module(module), cls)
+                models.append(constructor())
+            except (ImportError, AttributeError) as exc:
+                raise ValueError(f"Modelo {name} no disponible ({module}.{cls}): {exc}") from exc
+    return models
+
+
 def main(argv: list[str] | None = None) -> None:
     """Evalúa el intervalo solicitado y guarda resultados con metadatos."""
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        choices=["lag7", "persistence", "lgbm", "lasso_ar"],
+        default=["lag7", "persistence"],
+    )
     parser.add_argument("--start-date", type=date.fromisoformat)
     parser.add_argument("--end-date", type=date.fromisoformat)
     parser.add_argument("--horizons", type=int, nargs="+", default=list(range(2, 8)))
@@ -65,18 +97,31 @@ def main(argv: list[str] | None = None) -> None:
         "redata_demand": read_dataset(DEMAND_DIR),
         "redata_pvpc": read_dataset(PVPC_DIR),
     }
-    end_date = pd.Timestamp(args.end_date) if args.end_date else (
-        last_complete_day(data["spot_hourly"]) - pd.Timedelta(days=max(args.horizons))
+    end_date = (
+        pd.Timestamp(args.end_date)
+        if args.end_date
+        else (last_complete_day(data["spot_hourly"]) - pd.Timedelta(days=max(args.horizons)))
     )
-    start_date = pd.Timestamp(args.start_date) if args.start_date else (
-        end_date - pd.DateOffset(months=12) + pd.Timedelta(days=1)
+    start_date = (
+        pd.Timestamp(args.start_date)
+        if args.start_date
+        else (end_date - pd.DateOffset(months=12) + pd.Timedelta(days=1))
     )
     reference = PersistenceLastDay()
-    models = [Lag7Weekly(), reference]
+    try:
+        # Persistence is always included to compute the headline skill score.
+        models = _load_models([*args.models, "persistence"])
+    except ValueError as exc:
+        parser.error(str(exc))
     run_date = datetime.now(UTC).isoformat()
     predictions = run_backtest(
-        models, data, start_date, end_date, horizons=args.horizons,
-        run_time_local=args.run_time_local, refit_every_days=args.refit_every_days,
+        models,
+        data,
+        start_date,
+        end_date,
+        horizons=args.horizons,
+        run_time_local=args.run_time_local,
+        refit_every_days=args.refit_every_days,
     )
     summary = summary_table(predictions, reference.name)
     OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -88,7 +133,8 @@ def main(argv: list[str] | None = None) -> None:
         "horizons": args.horizons,
         "refit_every_days": args.refit_every_days,
         "cutoff": {
-            "run_time_local": args.run_time_local, "timezone": str(MARKET_TZ),
+            "run_time_local": args.run_time_local,
+            "timezone": str(MARKET_TZ),
             "first_utc": predictions["cutoff_utc"].min().isoformat(),
             "last_utc": predictions["cutoff_utc"].max().isoformat(),
             "publication_rule": "published_utc <= cutoff_utc",
@@ -97,7 +143,8 @@ def main(argv: list[str] | None = None) -> None:
         "git_version": _git_version(),
     }
     (OUTPUTS_DIR / "backtest_metadata.json").write_text(
-        json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8",
+        json.dumps(metadata, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
     )
     print(metric_table(predictions, reference.name, ("horizon",)).to_string(index=False))
 

@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 
 from pulso.config import MARKET_TZ
-from pulso.models.base import PREDICTION_COLUMNS, DataBundle, Forecaster
+from pulso.features import feature_run_time
+from pulso.models.base import PREDICTION_COLUMNS, QUANTILE_COLUMNS, DataBundle, Forecaster
 
 RESULT_COLUMNS = ["model", "run_date", "cutoff_utc", *PREDICTION_COLUMNS, "y"]
 
@@ -33,12 +34,19 @@ def _expected(run_date: date, horizons: Sequence[int]) -> pd.DataFrame:
         hours = pd.date_range(
             pd.Timestamp(target, tz=MARKET_TZ),
             pd.Timestamp(target + timedelta(days=1), tz=MARKET_TZ),
-            freq="h", inclusive="left",
+            freq="h",
+            inclusive="left",
         )
-        parts.append(pd.DataFrame({
-            "start_utc": hours.tz_convert("UTC"), "start_local": hours,
-            "target_date": target, "horizon": horizon,
-        }))
+        parts.append(
+            pd.DataFrame(
+                {
+                    "start_utc": hours.tz_convert("UTC"),
+                    "start_local": hours,
+                    "target_date": target,
+                    "horizon": horizon,
+                }
+            )
+        )
     return pd.concat(parts, ignore_index=True)
 
 
@@ -46,7 +54,8 @@ def _validate(prediction: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     missing = set(PREDICTION_COLUMNS) - set(prediction.columns)
     if missing:
         raise ValueError(f"Predicción sin columnas obligatorias: {sorted(missing)}")
-    result = prediction.loc[:, PREDICTION_COLUMNS].copy()
+    optional = [c for c in QUANTILE_COLUMNS if c in prediction]
+    result = prediction.loc[:, [*PREDICTION_COLUMNS, *optional]].copy()
     if result.isna().any().any():
         raise ValueError("Predicción con NaN")
     result["start_utc"] = _utc(result["start_utc"], "predicción.start_utc")
@@ -54,10 +63,21 @@ def _validate(prediction: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     if not local_utc.equals(result["start_utc"]):
         raise ValueError("start_local y start_utc no representan el mismo instante")
     result["start_local"] = local_utc.dt.tz_convert(MARKET_TZ)
-    if not pd.api.types.is_numeric_dtype(result["yhat"]) or not np.isfinite(
-        result["yhat"].to_numpy(dtype=float)
-    ).all():
+    if (
+        not pd.api.types.is_numeric_dtype(result["yhat"])
+        or not np.isfinite(result["yhat"].to_numpy(dtype=float)).all()
+    ):
         raise ValueError("yhat debe ser numérico y finito")
+    for column in optional:
+        if (
+            not pd.api.types.is_numeric_dtype(result[column])
+            or not np.isfinite(result[column].to_numpy(dtype=float)).all()
+        ):
+            raise ValueError(f"{column} debe ser numerico y finito")
+    if "yhat_p10" in result and (result.yhat_p10 > result.yhat).any():
+        raise ValueError("Cuantiles cruzados: P10 > P50")
+    if "yhat_p90" in result and (result.yhat > result.yhat_p90).any():
+        raise ValueError("Cuantiles cruzados: P50 > P90")
     result["target_date"] = pd.to_datetime(result["target_date"]).dt.date
     keys = ["horizon", "start_utc"]
     if result.duplicated(keys).any():
@@ -65,8 +85,7 @@ def _validate(prediction: pd.DataFrame, expected: pd.DataFrame) -> pd.DataFrame:
     ordered = result.sort_values(keys).reset_index(drop=True)
     wanted = expected.sort_values(keys).reset_index(drop=True)
     if len(ordered) != len(wanted) or any(
-        not ordered[column].eq(wanted[column]).all()
-        for column in [*keys, "target_date"]
+        not ordered[column].eq(wanted[column]).all() for column in [*keys, "target_date"]
     ):
         raise ValueError("Predicción con horas faltantes, extras u horizonte/fecha incorrectos")
     return ordered
@@ -112,7 +131,8 @@ def run_backtest(
             raise ValueError(f"{name}: falta published_utc")
         frame["published_utc"] = _utc(frame["published_utc"], f"{name}.published_utc")
         prepared[name] = frame.sort_values(
-            ["published_utc", "start_utc"], kind="stable",
+            ["published_utc", "start_utc"],
+            kind="stable",
         ).reset_index(drop=True)
     if "spot_hourly" not in prepared or prepared["spot_hourly"].empty:
         raise ValueError("Se requiere spot_hourly con reales")
@@ -122,57 +142,80 @@ def run_backtest(
         raise ValueError("Reales con horas duplicadas")
     actual = actual.rename(columns={"price_es": "y"})
     expected_by_day = {
-        day.date(): _expected(day.date(), horizons)
-        for day in pd.date_range(start, end, freq="D")
+        day.date(): _expected(day.date(), horizons) for day in pd.date_range(start, end, freq="D")
     }
-    required_hours = pd.DatetimeIndex(pd.concat(
-        expected_by_day.values(), ignore_index=True,
-    )["start_utc"].unique())
+    required_hours = pd.DatetimeIndex(
+        pd.concat(
+            expected_by_day.values(),
+            ignore_index=True,
+        )["start_utc"].unique()
+    )
     missing_hours = required_hours.difference(actual["start_utc"])
     if len(missing_hours):
         raise ValueError(
             f"Reales ausentes: {len(missing_hours)} horas; primera: {missing_hours.min()}"
         )
     required_actual = actual.loc[actual["start_utc"].isin(required_hours), "y"]
-    if not pd.api.types.is_numeric_dtype(required_actual) or not np.isfinite(
-        required_actual.to_numpy(dtype=float)
-    ).all():
+    if (
+        not pd.api.types.is_numeric_dtype(required_actual)
+        or not np.isfinite(required_actual.to_numpy(dtype=float)).all()
+    ):
         raise ValueError("Reales ausentes, NaN o no finitos en el intervalo")
     results = []
     for day_index, day in enumerate(pd.date_range(start, end, freq="D")):
         run_date = day.date()
-        cutoff = pd.Timestamp.combine(run_date, run_time).tz_localize(
-            MARKET_TZ, ambiguous="raise", nonexistent="raise",
-        ).tz_convert("UTC")
+        cutoff = (
+            pd.Timestamp.combine(run_date, run_time)
+            .tz_localize(
+                MARKET_TZ,
+                ambiguous="raise",
+                nonexistent="raise",
+            )
+            .tz_convert("UTC")
+        )
         visible = {
-            name: frame if frame.empty else frame.iloc[:frame["published_utc"].searchsorted(
-                cutoff, side="right",
-            )]
+            name: frame
+            if frame.empty
+            else frame.iloc[
+                : frame["published_utc"].searchsorted(
+                    cutoff,
+                    side="right",
+                )
+            ]
             for name, frame in prepared.items()
         }
         expected = expected_by_day[run_date]
         for model in models:
             try:
-                if day_index % refit_every_days == 0:
-                    model.fit({k: v.copy(deep=True) for k, v in visible.items()}, cutoff)
-                prediction = model.predict(
-                    {k: v.copy(deep=True) for k, v in visible.items()},
-                    run_date, cutoff, horizons,
-                )
+                with feature_run_time(run_time_local):
+                    if day_index % refit_every_days == 0:
+                        model.fit({k: v.copy(deep=True) for k, v in visible.items()}, cutoff)
+                    prediction = model.predict(
+                        {k: v.copy(deep=True) for k, v in visible.items()},
+                        run_date,
+                        cutoff,
+                        horizons,
+                    )
             except Exception as exc:
                 raise RuntimeError(f"{model.name}, ejecución {run_date}: {exc}") from exc
             try:
                 result = _validate(prediction, expected).merge(
-                    actual, on="start_utc", how="left", validate="many_to_one",
+                    actual,
+                    on="start_utc",
+                    how="left",
+                    validate="many_to_one",
                 )
-                if not pd.api.types.is_numeric_dtype(result["y"]) or not np.isfinite(
-                    result["y"].to_numpy(dtype=float)
-                ).all():
+                if (
+                    not pd.api.types.is_numeric_dtype(result["y"])
+                    or not np.isfinite(result["y"].to_numpy(dtype=float)).all()
+                ):
                     raise ValueError("Reales ausentes, NaN o no finitos")
             except ValueError as exc:
                 raise ValueError(f"{model.name}, ejecución {run_date}: {exc}") from exc
             result["model"], result["run_date"], result["cutoff_utc"] = (
-                model.name, run_date, cutoff,
+                model.name,
+                run_date,
+                cutoff,
             )
-            results.append(result[RESULT_COLUMNS])
+            results.append(result[[*RESULT_COLUMNS, *[c for c in QUANTILE_COLUMNS if c in result]]])
     return pd.concat(results, ignore_index=True)

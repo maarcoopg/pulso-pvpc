@@ -9,9 +9,11 @@ description = "Pronóstico del precio de la electricidad en España (OMIE) a 2-7
 requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
+    "lightgbm>=4.3",
     "pandas>=2.2",
     "pyarrow>=15",
     "requests>=2.31",
+    "scikit-learn>=1.4",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +28,9 @@ pulso-backtest = "pulso.backtest.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+pulso = ["models/params.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

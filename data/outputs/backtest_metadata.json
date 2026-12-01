@@ -1,7 +1,9 @@
 {
   "models": [
     "lag7_weekly",
-    "persistence_last_day"
+    "persistence_last_day",
+    "lgbm_direct",
+    "lasso_ar"
   ],
   "interval": {
     "start_date": "2025-11-25",
@@ -23,6 +25,6 @@
     "last_utc": "2026-11-24T13:00:00+00:00",
     "publication_rule": "published_utc <= cutoff_utc"
   },
-  "run_date_utc": "2026-12-01T09:52:10.254457+00:00",
-  "git_version": "87c1a19ee54b5feb049cd3503369e6272c05aece"
+  "run_date_utc": "2026-12-01T10:47:22.611706+00:00",
+  "git_version": "8638c44549559348a3f93aae494d0a0524997815"
 }

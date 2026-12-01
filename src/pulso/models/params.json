@@ -1,0 +1,466 @@
+{
+  "frozen_utc": "2026-12-01T10:45:21+00:00",
+  "frozen": true,
+  "selection": "MAE medio D+2..D+7, media de los bloques (menor es mejor)",
+  "test_start": "2025-11-25",
+  "blocks": [
+    {
+      "start": "2024-12-02",
+      "end": "2025-01-26",
+      "refits": [
+        "2024-12-02",
+        "2024-12-30"
+      ]
+    },
+    {
+      "start": "2025-03-03",
+      "end": "2025-04-27",
+      "refits": [
+        "2025-03-03",
+        "2025-03-31"
+      ]
+    },
+    {
+      "start": "2025-06-02",
+      "end": "2025-07-27",
+      "refits": [
+        "2025-06-02",
+        "2025-06-30"
+      ]
+    },
+    {
+      "start": "2025-09-01",
+      "end": "2025-10-26",
+      "refits": [
+        "2025-09-01",
+        "2025-09-29"
+      ]
+    }
+  ],
+  "reference_persistence": {
+    "mae": 31.477,
+    "blocks": [
+      39.748,
+      27.21,
+      28.191,
+      30.761
+    ]
+  },
+  "lgbm": {
+    "params": {
+      "n_estimators": 150,
+      "learning_rate": 0.05,
+      "num_leaves": 4,
+      "min_child_samples": 300,
+      "subsample": 0.8,
+      "subsample_freq": 1,
+      "colsample_bytree": 0.8,
+      "reg_lambda": 30.0,
+      "train_window_days": null
+    },
+    "mae": 26.161,
+    "skill_vs_persistence": 0.1689,
+    "blocks": [
+      {
+        "start": "2024-12-02",
+        "mae_by_horizon": {
+          "2": 23.963,
+          "3": 32.377,
+          "4": 37.387,
+          "5": 40.408,
+          "6": 40.694,
+          "7": 39.896
+        },
+        "mae": 35.788
+      },
+      {
+        "start": "2025-03-03",
+        "mae_by_horizon": {
+          "2": 18.689,
+          "3": 23.998,
+          "4": 25.263,
+          "5": 25.717,
+          "6": 24.048,
+          "7": 23.825
+        },
+        "mae": 23.59
+      },
+      {
+        "start": "2025-06-02",
+        "mae_by_horizon": {
+          "2": 17.669,
+          "3": 22.979,
+          "4": 23.342,
+          "5": 23.689,
+          "6": 24.123,
+          "7": 24.866
+        },
+        "mae": 22.778
+      },
+      {
+        "start": "2025-09-01",
+        "mae_by_horizon": {
+          "2": 18.679,
+          "3": 22.969,
+          "4": 23.471,
+          "5": 23.568,
+          "6": 23.108,
+          "7": 23.132
+        },
+        "mae": 22.488
+      }
+    ],
+    "candidates": [
+      {
+        "params": {
+          "n_estimators": 300,
+          "learning_rate": 0.05,
+          "num_leaves": 15,
+          "min_child_samples": 50,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 1.0,
+          "train_window_days": null
+        },
+        "mae": 27.206,
+        "seconds": 36.2
+      },
+      {
+        "params": {
+          "n_estimators": 300,
+          "learning_rate": 0.05,
+          "num_leaves": 7,
+          "min_child_samples": 50,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 1.0,
+          "train_window_days": null
+        },
+        "mae": 26.695,
+        "seconds": 25.6
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 4,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 26.444,
+        "seconds": 13.6
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 4,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 26.505,
+        "seconds": 28.8
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 4,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 26.161,
+        "seconds": 14.4
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 4,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 26.271,
+        "seconds": 29.6
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 7,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 26.358,
+        "seconds": 14.7
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 7,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 26.594,
+        "seconds": 33.1
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 7,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 26.286,
+        "seconds": 15.8
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 7,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 26.63,
+        "seconds": 34.0
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 15,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 26.873,
+        "seconds": 20.9
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 15,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 10.0,
+          "train_window_days": null
+        },
+        "mae": 27.227,
+        "seconds": 43.4
+      },
+      {
+        "params": {
+          "n_estimators": 150,
+          "learning_rate": 0.05,
+          "num_leaves": 15,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 26.896,
+        "seconds": 18.9
+      },
+      {
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.03,
+          "num_leaves": 15,
+          "min_child_samples": 300,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_lambda": 30.0,
+          "train_window_days": null
+        },
+        "mae": 27.493,
+        "seconds": 42.9
+      }
+    ],
+    "interval_p10_p90": {
+      "nominal": 0.8,
+      "raw": {
+        "coverage_p10_p90": 0.7471,
+        "width_p10_p90": 75.535,
+        "coverage_by_block": [
+          0.6608,
+          0.7923,
+          0.7098,
+          0.8254
+        ],
+        "seconds": 35.5
+      },
+      "conformal": {
+        "coverage_p10_p90": 0.7757,
+        "width_p10_p90": 82.991,
+        "coverage_by_block": [
+          0.7302,
+          0.7811,
+          0.7685,
+          0.8232
+        ],
+        "seconds": 58.2
+      }
+    }
+  },
+  "lasso_ar": {
+    "params": {
+      "alpha": 0.5,
+      "asinh_target": false,
+      "train_window_days": 730
+    },
+    "mae": 26.236,
+    "skill_vs_persistence": 0.1665,
+    "blocks": [
+      {
+        "start": "2024-12-02",
+        "mae_by_horizon": {
+          "2": 23.498,
+          "3": 31.742,
+          "4": 35.625,
+          "5": 37.734,
+          "6": 37.358,
+          "7": 38.66
+        },
+        "mae": 34.103
+      },
+      {
+        "start": "2025-03-03",
+        "mae_by_horizon": {
+          "2": 19.371,
+          "3": 23.182,
+          "4": 24.202,
+          "5": 24.865,
+          "6": 24.363,
+          "7": 24.025
+        },
+        "mae": 23.335
+      },
+      {
+        "start": "2025-06-02",
+        "mae_by_horizon": {
+          "2": 18.214,
+          "3": 23.871,
+          "4": 24.875,
+          "5": 25.303,
+          "6": 25.938,
+          "7": 26.297
+        },
+        "mae": 24.083
+      },
+      {
+        "start": "2025-09-01",
+        "mae_by_horizon": {
+          "2": 19.178,
+          "3": 23.352,
+          "4": 24.605,
+          "5": 24.695,
+          "6": 24.342,
+          "7": 24.375
+        },
+        "mae": 23.424
+      }
+    ],
+    "candidates": [
+      {
+        "params": {
+          "alpha": 0.1,
+          "asinh_target": false,
+          "train_window_days": 730
+        },
+        "mae": 26.352,
+        "seconds": 14.6
+      },
+      {
+        "params": {
+          "alpha": 0.1,
+          "asinh_target": true,
+          "train_window_days": 730
+        },
+        "mae": 26.787,
+        "seconds": 9.9
+      },
+      {
+        "params": {
+          "alpha": 0.5,
+          "asinh_target": false,
+          "train_window_days": 730
+        },
+        "mae": 26.236,
+        "seconds": 17.0
+      },
+      {
+        "params": {
+          "alpha": 0.5,
+          "asinh_target": true,
+          "train_window_days": 730
+        },
+        "mae": 26.702,
+        "seconds": 13.6
+      },
+      {
+        "params": {
+          "alpha": 2.0,
+          "asinh_target": false,
+          "train_window_days": 730
+        },
+        "mae": 26.893,
+        "seconds": 15.3
+      },
+      {
+        "params": {
+          "alpha": 2.0,
+          "asinh_target": true,
+          "train_window_days": 730
+        },
+        "mae": 27.603,
+        "seconds": 15.1
+      }
+    ]
+  }
+}

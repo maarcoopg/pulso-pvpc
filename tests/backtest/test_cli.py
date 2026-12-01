@@ -1,4 +1,4 @@
-﻿"""CLI, calendario local y metadatos reproducibles."""
+"""CLI, calendario local y metadatos reproducibles."""
 
 import json
 
@@ -36,13 +36,27 @@ def test_cli_arguments_and_metadata(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "metric_table", lambda *args: pd.DataFrame())
     monkeypatch.setattr(cli, "OUTPUTS_DIR", tmp_path)
     monkeypatch.setattr(cli, "_git_version", lambda: "abc123")
-    cli.main([
-        "--start-date", "2024-03-29", "--end-date", "2024-03-29",
-        "--horizons", "2", "4", "--refit-every-days", "7", "--run-time-local", "09:30",
-    ])
+    cli.main(
+        [
+            "--start-date",
+            "2024-03-29",
+            "--end-date",
+            "2024-03-29",
+            "--horizons",
+            "2",
+            "4",
+            "--refit-every-days",
+            "7",
+            "--run-time-local",
+            "09:30",
+        ]
+    )
     assert captured == {
-        "start": pd.Timestamp("2024-03-29"), "end": pd.Timestamp("2024-03-29"),
-        "horizons": [2, 4], "refit_every_days": 7, "run_time_local": "09:30",
+        "start": pd.Timestamp("2024-03-29"),
+        "end": pd.Timestamp("2024-03-29"),
+        "horizons": [2, 4],
+        "refit_every_days": 7,
+        "run_time_local": "09:30",
     }
     metadata = json.loads((tmp_path / "backtest_metadata.json").read_text(encoding="utf-8"))
     assert len(metadata["models"]) == 2
@@ -52,3 +66,28 @@ def test_cli_arguments_and_metadata(monkeypatch, tmp_path):
     assert pd.Timestamp(metadata["run_date_utc"]).tzinfo is not None
     assert (tmp_path / "backtest_predictions.parquet").exists()
     assert (tmp_path / "backtest_summary.csv").exists()
+
+
+def test_lazy_model_loading(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def load(module):
+        calls.append(module)
+        return SimpleNamespace(LightGBMDirect=lambda: "lgbm", LassoAR=lambda: "lasso")
+
+    monkeypatch.setattr(cli, "import_module", load)
+    assert len(cli._load_models(["lag7", "persistence"])) == 2
+    assert not calls
+    assert cli._load_models(["lgbm", "lasso_ar"]) == ["lgbm", "lasso"]
+    assert calls == ["pulso.models.lgbm", "pulso.models.lasso_ar"]
+
+
+def test_missing_model_has_clear_error(monkeypatch):
+    def missing(module):
+        raise ModuleNotFoundError(module)
+
+    monkeypatch.setattr(cli, "import_module", missing)
+    with pytest.raises(ValueError, match="Modelo lgbm no disponible"):
+        cli._load_models(["lgbm"])

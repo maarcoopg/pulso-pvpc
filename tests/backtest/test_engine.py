@@ -12,11 +12,16 @@ TZ = "Europe/Madrid"
 
 def bundle(start="2024-01-01", end="2025-01-10"):
     hours = pd.date_range(start, end, freq="h", tz=TZ, inclusive="left")
-    return {"spot_hourly": pd.DataFrame({
-        "start_utc": hours.tz_convert("UTC"), "start_local": hours,
-        "published_utc": hours.tz_convert("UTC") - pd.Timedelta(days=1),
-        "price_es": 42.0,
-    })}
+    return {
+        "spot_hourly": pd.DataFrame(
+            {
+                "start_utc": hours.tz_convert("UTC"),
+                "start_local": hours,
+                "published_utc": hours.tz_convert("UTC") - pd.Timedelta(days=1),
+                "price_es": 42.0,
+            }
+        )
+    }
 
 
 class Spy:
@@ -49,12 +54,20 @@ class Spy:
             hours = pd.date_range(
                 pd.Timestamp(target, tz=TZ),
                 pd.Timestamp(target + timedelta(days=1), tz=TZ),
-                freq="h", inclusive="left",
+                freq="h",
+                inclusive="left",
             )
-            rows.append(pd.DataFrame({
-                "start_utc": hours.tz_convert("UTC"), "start_local": hours,
-                "target_date": target, "horizon": horizon, "yhat": 40.0,
-            }))
+            rows.append(
+                pd.DataFrame(
+                    {
+                        "start_utc": hours.tz_convert("UTC"),
+                        "start_local": hours,
+                        "target_date": target,
+                        "horizon": horizon,
+                        "yhat": 40.0,
+                    }
+                )
+            )
         result = pd.concat(rows, ignore_index=True)
         if self.defect == "missing":
             return result.iloc[1:]
@@ -86,11 +99,13 @@ def test_publication_boundary_each_dataset_and_refit():
     data = bundle()
     cutoff = pd.Timestamp("2024-03-30 14:00", tz=TZ).tz_convert("UTC")
     for name in ("redata_demand", "redata_pvpc"):
-        data[name] = pd.DataFrame({
-            "published_utc": [cutoff, cutoff + pd.Timedelta(nanoseconds=1)],
-            "start_utc": [cutoff, cutoff],
-            "value": [1, 999],
-        })
+        data[name] = pd.DataFrame(
+            {
+                "published_utc": [cutoff, cutoff + pd.Timedelta(nanoseconds=1)],
+                "start_utc": [cutoff, cutoff],
+                "value": [1, 999],
+            }
+        )
     data["spot_hourly"]["y"] = 999
     model = Spy()
     run_backtest([model], data, "2024-03-30", "2024-04-02", horizons=[2], refit_every_days=2)
@@ -103,7 +118,8 @@ def test_publication_boundary_each_dataset_and_refit():
 
 
 @pytest.mark.parametrize(
-    "defect", ["missing", "duplicate", "column", "nan", "inf", "date", "local"],
+    "defect",
+    ["missing", "duplicate", "column", "nan", "inf", "date", "local"],
 )
 def test_rejects_bad_prediction(defect):
     with pytest.raises(ValueError, match="spy, ejecución"):
@@ -131,8 +147,9 @@ def test_independent_models_and_all_default_horizons():
     assert set(result["horizon"]) == set(range(2, 8))
 
 
-@pytest.mark.parametrize("kwargs", [{"horizons": []}, {"horizons": [2, 2]},
-                                      {"horizons": [1]}, {"refit_every_days": 0}])
+@pytest.mark.parametrize(
+    "kwargs", [{"horizons": []}, {"horizons": [2, 2]}, {"horizons": [1]}, {"refit_every_days": 0}]
+)
 def test_invalid_arguments(kwargs):
     with pytest.raises(ValueError):
         run_backtest([Spy()], bundle(), "2024-03-29", "2024-03-29", **kwargs)
@@ -177,11 +194,74 @@ def test_extra_prediction_columns_are_ignored():
 def test_publication_ties_ordered_by_start_stably():
     data = bundle()
     cutoff = pd.Timestamp("2024-03-29 12:00Z")
-    data["other"] = pd.DataFrame({
-        "published_utc": [cutoff] * 3,
-        "start_utc": [cutoff + pd.Timedelta(hours=1), cutoff, cutoff],
-        "value": [3, 1, 2],
-    })
+    data["other"] = pd.DataFrame(
+        {
+            "published_utc": [cutoff] * 3,
+            "start_utc": [cutoff + pd.Timedelta(hours=1), cutoff, cutoff],
+            "value": [3, 1, 2],
+        }
+    )
     model = Spy()
     run_backtest([model], data, "2024-03-29", "2024-03-29", horizons=[2])
     assert model.calls[0][1]["other"]["value"].tolist() == [1, 2, 3]
+
+
+class QuantileSpy(Spy):
+    name = "quantile"
+
+    def predict(self, *args, **kwargs):
+        frame = super().predict(*args, **kwargs)
+        frame["yhat_p10"] = 35.0
+        frame["yhat_p90"] = 45.0
+        if self.defect == "crossed":
+            frame["yhat_p10"] = 41.0
+        if self.defect == "quantile_inf":
+            frame["yhat_p90"] = float("inf")
+        return frame
+
+
+def test_quantiles_survive_with_point_only_model():
+    result = run_backtest([Spy(), QuantileSpy()], bundle(), "2024-03-29", "2024-03-29", [2])
+    assert result.loc[result.model == "quantile", "yhat_p10"].eq(35).all()
+    assert result.loc[result.model == "quantile", "yhat_p90"].eq(45).all()
+    assert result.loc[result.model == "spy", "yhat_p10"].isna().all()
+
+
+@pytest.mark.parametrize("defect", ["crossed", "quantile_inf"])
+def test_invalid_quantiles_rejected(defect):
+    with pytest.raises(ValueError):
+        run_backtest([QuantileSpy(defect)], bundle(), "2024-03-29", "2024-03-29", [2])
+
+
+def test_schedule_reaches_legacy_model_features_and_is_reset():
+    from pulso.features import build_prediction_features, build_training_table
+
+    data = bundle("2024-01-01", "2024-02-10")
+    spot = data["spot_hourly"]
+    spot["published_utc"] = (
+        spot.start_local.dt.normalize() + pd.Timedelta(hours=10)
+    ).dt.tz_convert("UTC")
+
+    class FeatureSpy(Spy):
+        def fit(self, data, cutoff_utc):
+            implicit = build_training_table(data, ["2024-02-01"], [2])
+            explicit = build_training_table(data, ["2024-02-01"], [2], run_time_local="09:30")
+            pd.testing.assert_frame_equal(implicit, explicit)
+            # At 09:30 the latest complete day is yesterday, not today.
+            varied = {key: frame.copy() for key, frame in data.items()}
+            varied["spot_hourly"]["price_es"] = varied["spot_hourly"].start_local.dt.day
+            early = build_training_table(varied, ["2024-02-01"], [2])
+            late = build_training_table(varied, ["2024-02-01"], [2], run_time_local="14:00")
+            assert early.f_price_last_day.eq(31).all()
+            assert late.f_price_last_day.eq(1).all()
+
+        def predict(self, data, run_date, cutoff_utc, horizons):
+            implicit = build_prediction_features(data, run_date, horizons=horizons)
+            explicit = build_prediction_features(data, run_date, cutoff_utc, horizons)
+            pd.testing.assert_frame_equal(implicit, explicit)
+            return super().predict(data, run_date, cutoff_utc, horizons)
+
+    run_backtest([FeatureSpy()], data, "2024-02-05", "2024-02-05", [2], "09:30")
+    implicit = build_training_table(data, ["2024-02-01"], [2])
+    explicit = build_training_table(data, ["2024-02-01"], [2], run_time_local="14:00")
+    pd.testing.assert_frame_equal(implicit, explicit)
