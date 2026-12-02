@@ -1,6 +1,6 @@
 # Metodología
 
-Este documento describe con detalle cómo se construye el pronóstico, cómo se evalúa y qué limitaciones tiene. Las cifras proceden de `data/outputs/backtest_summary.csv` y `data/outputs/backtest_metadata.json`, de la comparación con y sin meteorología (sección 6.4) y de la configuración de los modelos en `src/pulso/models/params.json`.
+Este documento describe con detalle cómo se construye el pronóstico, cómo se evalúa y qué limitaciones tiene. Las cifras proceden de `data/outputs/backtest_summary.csv` y `data/outputs/backtest_metadata.json`, de la comparación con y sin meteorología (sección 6.4), de la validación del PVPC estimado (`data/outputs/pvpc_validation_summary.json`, sección 6.5) y de la configuración de los modelos en `src/pulso/models/params.json`.
 
 ## 1. Problema
 
@@ -18,7 +18,7 @@ El modelo principal incorpora previsiones meteorológicas de viento, radiación 
 |---|---|---|---|
 | Precio spot | OMIE, mercado diario (fichero `marginalpdbc`) | Horaria hasta septiembre de 2025; cuartos de hora desde el 1-oct-2025, agregados a hora | Objetivo y lags de precio |
 | Demanda peninsular | REData (Red Eléctrica) | Horaria | Variables de demanda con retraso |
-| PVPC | REData (Red Eléctrica) | Horaria, desde el 1-jun-2021 | Reservado para la fase de PVPC estimado |
+| PVPC | REData (Red Eléctrica) | Horaria, desde el 1-jun-2021 | Ajuste y validación de la estimación del PVPC (sección 3.4) |
 | Meteorología | Open-Meteo, API Previous Runs, modelo ECMWF IFS 0,25° | Horaria; se usa la corrida de las 00 UTC | Variables meteorológicas del modelo principal |
 
 Más detalle en [fuentes.md](fuentes.md).
@@ -112,6 +112,26 @@ Inspirado en LEAR (Lago et al., Applied Energy, 2021), pero adaptado al horizont
 | `train_window_days` | 730 |
 
 No tiene cuantiles: solo produce `yhat`.
+
+### 3.4 Estimación del PVPC (nivel A)
+
+Implementada en `src/pulso/pvpc.py`. Es una aproximación sencilla y medida, no la fórmula legal del PVPC.
+
+- **Periodos 2.0TD (peninsular).** P1 (punta): laborables de 10 a 14 h y de 18 a 22 h. P2 (llano): laborables de 8 a 10 h, de 14 a 18 h y de 22 a 24 h. P3 (valle): de 0 a 8 h, sábados, domingos y festivos nacionales. Las horas se calculan en hora local de Madrid, incluidos los días de cambio de hora.
+- **Mapa por periodo.** `PVPC_estimado = a_P + b_P · precio_spot`, con un par de coeficientes por periodo. Así cada periodo absorbe, de forma aproximada, sus peajes y cargos.
+- **Ajuste as-of.** Para cada corte, los coeficientes se ajustan con los últimos 28 días de PVPC publicado en ese corte y su precio spot publicado. Se usa regresión robusta (Huber) con pendiente positiva. Se exigen al menos 24 pares válidos por periodo; si no se cumple, la estimación falla.
+- **Aplicación.** El mapa se aplica al precio previsto (P50) y a sus cuantiles P10 y P90, de modo que el PVPC estimado lleva su propio intervalo. Los coeficientes de cada corte solo usan datos publicados antes de ese corte.
+- **Fallo controlado.** Si el PVPC no se puede estimar para un corte, el pronóstico del precio se genera igual y se registra un aviso (`PVPC no estimado`).
+
+### 3.5 Calculadora de ahorro
+
+Lógica en `app/ahorro.py` y sección «02 · Calculadora de ahorro» de la web. Es una comparación sencilla, sin optimización global.
+
+- **Entrada.** Energía por uso (kWh) y número de horas consecutivas. Presets: coche eléctrico (40 kWh, 6 h), lavadora (1 kWh, 2 h), lavavajillas (1,2 kWh, 2 h), bomba de calor / ACS (3 kWh, 3 h) y personalizado (por defecto 5 kWh, 3 h).
+- **Bloque óptimo.** Para cada día, busca el bloque contiguo de N horas con precio medio más bajo. El bloque no cruza de un día a otro. La energía se reparte por igual entre esas horas.
+- **Coste.** `kWh × €/MWh / 1.000`, multiplicado por (1 + 5,11 %) de impuesto eléctrico y por (1 + 21 %) de IVA cuando el precio es el PVPC estimado. Solo incluye el término de energía, sin término de potencia ni otros cargos. Si no hay PVPC estimado, se usa el precio mayorista publicado sin impuestos.
+- **Referencias.** El coste del bloque óptimo se compara con la media de las horas del día y con el bloque más caro del mismo día. El rango P10–P90 es orientativo.
+- **Por qué pueden diferir las horas.** Los peajes cambian por periodo, así que el bloque más barato del PVPC estimado no siempre coincide con las horas más baratas del mercado mayorista. Por ejemplo, en días laborables el PVPC estimado puede ser más barato de 01:00 a 07:00, mientras que el mayorista es más barato al mediodía.
 
 ## 4. Intervalo P10–P90 y calibración
 
@@ -224,6 +244,30 @@ Lectura de los resultados:
 - La cobertura P10–P90 de la versión con meteorología está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal.
 - Las predicciones de la versión sin meteorología son idénticas bit a bit a las del backtest anterior, lo que confirma que la ablación no altera la línea base.
 
+### 6.5 Validación del PVPC estimado
+
+Validación sobre el mismo año de test (25-nov-2025 a 24-nov-2026, 52.560 predicciones: fecha de ejecución × horizonte × hora). Cada ajuste usa el corte original de su predicción. Comando: `python -m pulso.pvpc --validate`, que escribe `data/outputs/pvpc_validation.csv` y `data/outputs/pvpc_validation_summary.json`. MAE en €/MWh:
+
+| Concepto | MAE |
+|---|---:|
+| Mapa aplicado al precio spot real | 15,8 |
+| PVPC estimado (con precio previsto), D+2 | 22,4 |
+| D+3 | 23,4 |
+| D+4 | 24,3 |
+| D+5 | 25,3 |
+| D+6 | 26,3 |
+| D+7 | 27,7 |
+| P1 punta (todos los horizontes) | 29,0 |
+| P2 llano | 26,0 |
+| P3 valle | 22,7 |
+
+Lectura:
+
+- El error de 15,8 €/MWh es el suelo del método: aun con el precio real, el mapa no reproduce el PVPC. La causa principal es la componente de futuros y los ajustes mensuales, que no se ven en el precio diario.
+- El error total crece con el horizonte, como el del precio. Se suma al error del pronóstico de precio.
+- P1 (punta) es el periodo con mayor error, y P3 (valle) el de menor.
+- 1 €/MWh equivale a 0,001 €/kWh. Un error de 25 €/MWh equivale a unos 2,5 céntimos por kWh.
+
 ## 7. Cobertura del intervalo
 
 La cobertura de LightGBM sin meteorología en el periodo de evaluación es del 73,0 %, por debajo del 80 % nominal. Por horizonte estaba entre el 71,4 % (D+6) y el 75,8 % (D+2). Mensualmente oscila entre el 49,3 % (feb-2026) y el 93,1 % (abr-2026).
@@ -240,10 +284,11 @@ La calibración conformal usa solo datos anteriores a cada corte de la reserva, 
 4. **Cobertura por debajo del nominal.** Los intervalos P10–P90 son algo estrechos para el periodo evaluado (sección 7).
 5. **Mejora variable.** La mejora sobre la persistencia depende del mes y de la hora. Los desgloses de las secciones 6.2 y 6.3 corresponden al modelo sin meteorología.
 6. **Sesgo de selección no cuantificado.** La configuración final se eligió con bloques anteriores al periodo de evaluación. Sin embargo, el diseño del proyecto ha pasado por más de una iteración con ese periodo a la vista, y ese proceso puede haber influido en las decisiones de diseño. Las cifras deben leerse como estimación orientativa, no como una garantía de rendimiento futuro.
-7. **Solo mercado diario.** No se modelan el intradiario, los servicios de ajuste ni la parte regulada del PVPC.
+7. **Solo mercado diario.** No se modelan el intradiario ni los servicios de ajuste.
 8. **Publicación estimada.** En el histórico, la hora de publicación se estima con reglas. Si la regla difiere de la publicación real, la disponibilidad de algún dato puede ser distinta de la simulada.
 9. **Un solo año de evaluación.** El periodo cubre un año, con una sola secuencia de condiciones de mercado.
 10. **Revisiones de datos.** Si OMIE, REE u Open-Meteo revisan datos ya publicados, el backtest usa la última versión guardada en `data/`; no reconstruye el historial de revisiones.
+11. **PVPC estimado de nivel A.** El mapa de la sección 3.4 no modela la componente de futuros del PVPC ni los ajustes mensuales, y no reconstruye revisiones de REE. Su error es el de la sección 6.5 y no debe leerse como el importe de una factura.
 
 ## 9. Referencias
 

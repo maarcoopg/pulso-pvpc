@@ -13,6 +13,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ahorro
 import graficos
 from datos import (
     MODELO_PRINCIPAL,
@@ -23,6 +24,7 @@ from datos import (
     cargar_predicciones,
     cargar_pronostico,
     cargar_resumen,
+    cargar_validacion_pvpc,
     cobertura,
     fecha_corta,
     fecha_larga,
@@ -222,10 +224,128 @@ if any(filas):
     st.html(f'<p class="p-kicker" style="margin-top:0.8rem">Las 3 horas más baratas de cada día</p>'
             f'<ul class="p-dias">{"".join(filas)}</ul>{nota_rank}')  # fmt: skip
 
+# --- 2b. Calculadora de ahorro -----------------------------------------------------
+
+seccion(
+    "02 · Calculadora de ahorro",
+    "Cuándo poner un consumo grande y cuánto se ahorra.",
+    "Elige un aparato (o tu propio consumo), cuántas horas seguidas necesita y el día. La "
+    "calculadora busca el bloque de horas más barato y lo compara con el precio medio del día "
+    "y con el peor bloque.",
+)
+base_calc = pd.concat([pub, fc], ignore_index=True)
+horizonte_dia = base_calc.groupby("target_date")["horizon"].min().to_dict()
+dias_calc = sorted(horizonte_dia)
+
+if dias_calc:
+    preset = st.selectbox("Consumo", options=list(ahorro.PRESETS), index=0, key="calc_preset")
+    kwh_def, horas_def = ahorro.PRESETS.get(preset) or ahorro.PERSONALIZADO_DEFECTO
+    col_kwh, col_h = st.columns(2)
+    # La clave depende del aparato: al cambiarlo, vuelven sus valores por defecto.
+    kwh = col_kwh.number_input("Energía (kWh)", min_value=0.1, max_value=200.0,
+                               value=float(kwh_def), step=0.1, key=f"calc_kwh_{preset}")
+    horas = int(col_h.number_input("Horas seguidas", min_value=1, max_value=12,
+                                   value=int(horas_def), step=1, key=f"calc_h_{preset}"))
+    TODOS = "todos"
+    dia_sel = st.segmented_control(
+        "Día", options=[TODOS, *dias_calc], default=TODOS, key="calc_dia",
+        format_func=lambda d: "Todos" if d == TODOS else fecha_corta(d),
+    )  # fmt: skip
+    dia_sel = dia_sel or TODOS
+    resultados = ahorro.calcular(base_calc, kwh, horas, None if dia_sel == TODOS else [dia_sel])
+
+    if any(not r.pvpc for r in resultados):
+        st.html(
+            '<div class="p-aviso"><b>Sin PVPC estimado.</b> En los días marcados como '
+            "«mayorista» los bloques se ordenan por el precio de OMIE, sin peajes, cargos ni "
+            "impuestos. Los peajes del PVPC cambian según el periodo (punta, llano y valle), así "
+            "que para el consumidor el bloque más barato puede ser otro, y el coste real en la "
+            "factura será mayor.</div>"
+        )
+
+    def eur(x: float) -> str:
+        return f"{num(x, 2)} €"
+
+    def franja(r: ahorro.Resultado) -> str:
+        if pd.isna(r.coste_mejor_p10) or pd.isna(r.coste_mejor_p90):
+            return ""
+        return f"entre {num(r.coste_mejor_p10, 2)} y {num(r.coste_mejor_p90, 2)} €"
+
+    def etiqueta_dia(r: ahorro.Resultado) -> str:
+        h = int(horizonte_dia.get(r.dia, 0))
+        if h <= 1:  # D+1: el mayorista está publicado; el PVPC sigue siendo una estimación
+            return "mayorista publicado · PVPC estimado" if r.pvpc else "mayorista publicado"
+        return f"estimado D+{h}" if r.pvpc else f"estimado D+{h} · mayorista"
+
+    if not resultados:
+        st.html(f'<p class="p-nota">No hay precios suficientes para un bloque de {horas} h '
+                "en ese día.</p>")  # fmt: skip
+    elif dia_sel != TODOS:
+        r = resultados[0]
+        rango = franja(r)
+        st.html(
+            '<div class="p-stats">'
+            f'<div class="p-stat"><b>{ahorro.rango_horas(r)}</b><span>mejor bloque, '
+            f"{fecha_corta(r.dia)} ({etiqueta_dia(r)})</span></div>"
+            f'<div class="p-stat"><b>{eur(r.coste_mejor)}</b><span>coste en ese bloque'
+            f"{f' · {rango}' if rango else ''}</span></div>"
+            f'<div class="p-stat"><b>{eur(r.ahorro_vs_medio)}</b><span>menos que al precio '
+            f"medio del día ({eur(r.coste_medio)}) · {eur(r.ahorro_vs_peor)} menos que el peor "
+            f"bloque ({eur(r.coste_peor)})</span></div>"
+            "</div>"
+        )
+    else:
+        filas_calc = []
+        for r in resultados:
+            clase = "p-chip est" if horizonte_dia.get(r.dia, 0) >= 2 else "p-chip"
+            filas_calc.append(
+                f'<li class="p-dia"><div class="d">{fecha_corta(r.dia)}<i>{etiqueta_dia(r)}</i>'
+                f'</div><div class="p-chips"><span class="{clase}">{ahorro.rango_horas(r)}'
+                f'</span></div><div class="m">{eur(r.coste_mejor)}'
+                f"<span>&minus;{num(r.ahorro_vs_medio, 2)} vs media · "
+                f"&minus;{num(r.ahorro_vs_peor, 2)} vs peor</span>"
+                + (f"<span>franja {num(r.coste_mejor_p10, 2)}&ndash;"
+                   f"{num(r.coste_mejor_p90, 2)} €</span>" if franja(r) else "")
+                + "</div></li>"
+            )  # fmt: skip
+        st.html(f'<ul class="p-dias">{"".join(filas_calc)}</ul>')
+
+    val_pvpc = cargar_validacion_pvpc()
+    mae2, mae7 = ahorro.mae_horizonte(val_pvpc, 2), ahorro.mae_horizonte(val_pvpc, 7)
+    if pd.notna(mae2):
+        extra = f" y {num(mae7, 0)} €/MWh a 7 días" if pd.notna(mae7) else ""
+        periodo_val = ""
+        try:
+            v_ini = pd.Timestamp(val_pvpc["test_start"]).date()
+            v_fin = pd.Timestamp(val_pvpc["test_end"]).date()
+            periodo_val = f" (validación del {fecha_larga(v_ini)} al {fecha_larga(v_fin)})"
+        except (KeyError, TypeError, ValueError):
+            pass
+        precision_pvpc = (
+            f"Precisión: la estimación del PVPC se equivoca de media {num(mae2, 0)} €/MWh a 2 días "
+            f"vista ({num(mae2 / 10, 1)} céntimos por kWh){extra}{periodo_val}."
+        )
+    else:
+        precision_pvpc = "Aún no hay una validación publicada de la estimación del PVPC."
+    impuestos = (
+        "Coste = kWh &times; precio medio del bloque (€/MWh) / 1000, con impuesto eléctrico "
+        "(5,11 %) e IVA (21 %). Es solo el término de energía: no incluye potencia ni "
+        "alquiler del contador."
+        if any(r.pvpc for r in resultados)
+        else "Coste = kWh &times; precio medio del bloque (€/MWh) / 1000, sin impuestos."
+    )
+    st.html(
+        f'<p class="p-nota">{impuestos} El consumo se reparte por igual entre las horas del '
+        "bloque. El bloque se busca dentro del día elegido, de 00:00 a 24:00, sin pasar a la "
+        "madrugada siguiente; los días de cambio de hora cuentan sus 23 o 25 horas reales. La "
+        "franja sale de los percentiles 10 y 90 de cada hora y es orientativa. "
+        f"{precision_pvpc}</p>"
+    )
+
 # --- 3. Mapa de calor -------------------------------------------------------------
 
 seccion(
-    "02 · Mapa de la semana",
+    "03 · Mapa de la semana",
     "Horas baratas y caras de la semana.",
     "Cada casilla es una hora. El color compara con el resto de la semana: un tercio de las "
     "horas es barato, otro medio y otro caro. El punto marca las 3 horas más baratas de cada día.",
@@ -250,7 +370,7 @@ if serie_semana["yhat"].notna().any():
 # --- 4. Cuánto acierta -------------------------------------------------------------
 
 seccion(
-    "03 · Precisión",
+    "04 · Precisión",
     "Comparación con dos referencias y un modelo académico.",
 )
 st.html("""
@@ -286,7 +406,7 @@ else:
 
 
 seccion(
-    "04 · Pronóstico frente a realidad",
+    "05 · Pronóstico frente a realidad",
     "Backtest de un año, hora a hora.",
     f"Cada día de test, el modelo solo vio lo publicado antes de las {escape(CORTE)} y predijo "
     "los días siguientes. Elige con cuántos días de antelación y qué mes ver.",
@@ -358,7 +478,7 @@ else:
 
 periodo = (f"del {fecha_larga(pd.Timestamp(ini).date())} al {fecha_larga(pd.Timestamp(fin).date())}"
            if ini and fin else "durante un año completo")  # fmt: skip
-seccion("05 · Metodología y límites", "Método, alcance y limitaciones.")
+seccion("06 · Metodología y límites", "Método, alcance y limitaciones.")
 st.html(f"""
 <ul class="p-lista">
   <li><b>Backtest walk-forward «as-of»</b> {periodo}: cada día se reconstruye solo con los datos
@@ -371,7 +491,9 @@ st.html(f"""
   existía al corte (corridas anteriores de ECMWF), nunca como lo que pasó después. A D+7 esa
   previsión aún no está publicada, así que ese día depende casi solo del histórico de precios.</li>
   <li><b>No es una factura ni una recomendación.</b> El PVPC añade peajes, cargos, impuestos y una parte
-  ligada a futuros; aquí solo se muestra el precio mayorista. 100 €/MWh = 0,10 €/kWh.</li>
+  ligada a futuros. Las gráficas muestran el precio mayorista; la calculadora usa un PVPC estimado a
+  partir de él y solo el término de energía (sin potencia, alquiler de contador ni bono social).
+  100 €/MWh = 0,10 €/kWh.</li>
 </ul>
 <p class="p-kicker" style="margin-top:1.2rem">Fuentes</p>
 <ul class="p-lista">

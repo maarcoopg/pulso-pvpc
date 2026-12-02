@@ -20,10 +20,12 @@ from pulso.features import feature_run_time
 from pulso.models.base import DataBundle
 from pulso.models.baselines import Lag7Weekly, PersistenceLastDay
 from pulso.models.lgbm import PARAMS_PATH, LightGBMDirect
+from pulso.pvpc import PVPC_COLUMNS, estimate_pvpc, fit_pvpc
 
 FORECAST_COLUMNS = [
     "run_date", "cutoff_utc", "model", "horizon", "target_date",
     "start_utc", "start_local", "yhat", "yhat_p10", "yhat_p90",
+    *PVPC_COLUMNS,
 ]
 HISTORY_COLUMNS = [*FORECAST_COLUMNS, "model_version", "params_hash"]
 HISTORY_KEY = ["run_date", "model", "start_utc"]
@@ -59,8 +61,8 @@ def run_forecast(
     ).tz_convert("UTC")
     future_cutoff = cutoff > pd.Timestamp(datetime.now(MARKET_TZ))
     if future_cutoff and not allow_future:
-        raise ValueError(f"El corte {cutoff.isoformat()} est? en el futuro; use --allow-future "
-                         "solo para simulaciones sin hist?rico")
+        raise ValueError(f"El corte {cutoff.isoformat()} está en el futuro; use --allow-future "
+                         "solo para simulaciones sin histórico")
     visible = as_of(prepare_data(data), cutoff)
     spot = visible.get("spot_hourly", pd.DataFrame())
     if spot.empty:
@@ -70,6 +72,11 @@ def run_forecast(
                          f"{cutoff.isoformat()}")
     if spot.start_utc.duplicated().any():
         raise ValueError("spot_hourly contiene horas duplicadas")
+    pvpc_error = None
+    try:
+        pvpc_coefs = fit_pvpc(visible.get("redata_pvpc", pd.DataFrame()), spot, cutoff)
+    except ValueError as exc:  # el PVPC es secundario: no debe impedir el pronóstico del spot
+        pvpc_coefs, pvpc_error = None, f"PVPC no estimado: {exc}"
     models = [LightGBMDirect(use_meteo=True, name=MAIN_MODEL), PersistenceLastDay(), Lag7Weekly()]
     expected = _expected(day, range(2, 8))
     parts = []
@@ -98,6 +105,12 @@ def run_forecast(
         log.warning(message)
         warnings.append(message)
     result = pd.concat(parts, ignore_index=True)
+    if pvpc_error:
+        warnings.append(pvpc_error)
+        for column in PVPC_COLUMNS:
+            result[column] = np.nan
+    else:
+        result = estimate_pvpc(result, pvpc_coefs)
     result["run_date"], result["cutoff_utc"] = day, cutoff
     for column in ("start_utc", "start_local", "cutoff_utc"):
         result[column] = result[column].dt.as_unit("ns")
@@ -122,6 +135,7 @@ def run_forecast(
         "quantiles": [0.1, 0.9], "conformal": models[0].conformal,
         "seed": models[0].seed,
         "omie_d1_published": available, "warnings": warnings,
+        "pvpc_coefs": pvpc_coefs,
         "data_until": {
             name: {
                 "rows": len(frame),
@@ -136,7 +150,10 @@ def run_forecast(
 def write_forecast(frame: pd.DataFrame, metadata: dict, output_dir: Path = OUTPUTS_DIR) -> None:
     """Reemplaza la emisión completa del día, incluso si D+1 deja de estar visible."""
     # Serialize every artifact before touching published files.
-    json_bytes = (json.dumps(metadata, ensure_ascii=False, indent=2, allow_nan=False)
+    payload = {**metadata, "columns": FORECAST_COLUMNS,
+               "forecast": json.loads(frame[FORECAST_COLUMNS].to_json(
+                   orient="records", date_format="iso"))}
+    json_bytes = (json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
                   + "\n").encode("utf-8")
     latest_bytes = frame[FORECAST_COLUMNS].to_parquet(index=False)
     payloads = []
