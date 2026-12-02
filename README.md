@@ -30,8 +30,52 @@ La cobertura observada del intervalo P10–P90 del modelo principal está entre 
 ## Qué predice y qué no
 
 - **Predice:** el precio horario del mercado diario español (OMIE, en €/MWh) de D+2 a D+7, con intervalo P10–P90. Usa precios, demanda, calendario y, en el modelo principal, viento a 100 m, radiación solar y temperatura en puntos representativos de España.
-- **No predice:** la factura ni el PVPC completo. El PVPC incluye peajes, cargos, impuestos y otros componentes que no están en este modelo.
+- **Estima el PVPC:** a partir del precio predicho, con un mapa lineal por periodo tarifario 2.0TD (ver [PVPC estimado y calculadora de ahorro](#pvpc-estimado-y-calculadora-de-ahorro)). La estimación no es la factura ni el PVPC oficial.
 - **D+1:** no se modela. Cuando OMIE tiene publicado el día siguiente completo a la hora del corte, el pronóstico lo muestra como precio publicado (`model = omie_publicado`).
+
+## PVPC estimado y calculadora de ahorro
+
+El PVPC es la tarifa regulada de la electricidad para el consumidor doméstico y cambia cada hora. El proyecto la estima a partir del precio mayorista previsto:
+
+1. Para cada periodo 2.0TD (P1 punta, P2 llano, P3 valle) ajusta una relación lineal `PVPC = a + b · precio spot` por regresión robusta (Huber), usando solo los últimos 28 días de PVPC publicado en el momento del pronóstico.
+2. Aplica esa relación al pronóstico del precio (P50 y, con el mismo mapa, P10 y P90) y obtiene el PVPC estimado con su intervalo.
+
+El pronóstico diario añade las columnas `pvpc_eur_mwh`, `pvpc_p10`, `pvpc_p90` y `tariff_period`. Si el PVPC no se puede estimar, el pronóstico del precio se genera igual y queda registrado un aviso.
+
+**Error observado.** Validación sobre el año de test (25-nov-2025 a 24-nov-2026, 52.560 predicciones), en €/MWh (MAE, menor es mejor):
+
+| Concepto | Valor |
+|---|---:|
+| Mapa aplicado al precio real (suelo del método) | 15,8 |
+| PVPC estimado frente al PVPC real, D+2 | 22,4 |
+| D+3 | 23,4 |
+| D+4 | 24,3 |
+| D+5 | 25,3 |
+| D+6 | 26,3 |
+| D+7 | 27,7 |
+| Por periodo (todos los horizontes): P1 punta | 29,0 |
+| P2 llano | 26,0 |
+| P3 valle | 22,7 |
+
+El error del mapa con precio real (15,8) es el límite de este método sencillo: el PVPC incluye una componente de futuros y ajustes mensuales que no se ven en el precio diario. Detalle en la [metodología, sección 6.5](docs/metodologia.md#65-validación-del-pvpc-estimado).
+
+**Calculadora de ahorro** (sección «02 · Calculadora de ahorro» de la web). Elige un aparato y la calculadora busca, dentro de cada día, el bloque contiguo de horas más barato para su consumo:
+
+| Preset | Energía por uso | Duración del bloque |
+|---|---:|---:|
+| Coche eléctrico | 40 kWh | 6 h |
+| Lavadora | 1 kWh | 2 h |
+| Lavavajillas | 1,2 kWh | 2 h |
+| Bomba de calor / ACS | 3 kWh | 3 h |
+| Personalizado | a elegir (por defecto 5 kWh y 3 h) | a elegir |
+
+- El coste se compara con la media del día y con el bloque más caro del mismo día.
+- Coste del término de energía: kWh × precio / 1.000, más impuesto eléctrico (5,11 %) e IVA (21 %) cuando el precio es el PVPC estimado. No incluye el término de potencia ni otros cargos.
+- El resultado incluye un rango orientativo P10–P90.
+- Cuando no hay PVPC estimado para esas horas, la calculadora usa el precio mayorista publicado, sin impuestos, y lo indica.
+- Las horas más baratas del PVPC no siempre coinciden con las del mercado mayorista, porque los peajes cambian por periodo. Por ejemplo, el mayorista puede ser más barato al mediodía, mientras que el PVPC estimado es más barato de 01:00 a 07:00 en días laborables.
+
+Es una estimación orientativa: no es la factura, no es una oferta comercial y no recomienda contratar ni cambiar de tarifa.
 
 ## Cómo funciona
 
@@ -75,7 +119,8 @@ flowchart LR
 - **Cobertura por debajo del nominal.** La cobertura del intervalo P10–P90 del modelo principal está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal.
 - **Mejora no uniforme.** La mejora sobre la persistencia depende del mes y de la hora. Los desgloses mensual y por hora de la [metodología](docs/metodologia.md) (secciones 6.2 y 6.3) corresponden al modelo sin meteorología. Las horas 23 y 0 tampoco mejoran la referencia en esa versión.
 - **Sesgo de selección no cuantificado.** La configuración final se eligió por bloques anteriores al periodo de evaluación, pero el diseño del proyecto ha pasado por más de una iteración con ese mismo periodo a la vista. Conviene leer el 17,6 % como una estimación orientativa.
-- **Solo mercado diario.** No se modelan mercados intradiarios, servicios de ajuste ni la parte regulada del PVPC.
+- **Solo mercado diario.** No se modelan mercados intradiarios ni servicios de ajuste.
+- **PVPC estimado de nivel A.** El mapa no modela la componente de futuros del PVPC ni los ajustes mensuales, y no reconstruye las revisiones de REE. Su error (15,8 €/MWh con precio real; 22,4 a 27,7 €/MWh frente al PVPC real según el horizonte) es el que se publica. Ver [metodología, sección 6.5](docs/metodologia.md#65-validación-del-pvpc-estimado).
 - **Publicación estimada.** En el histórico, la hora de publicación de OMIE y REData se estima con una regla documentada. Las filas afectadas llevan `published_estimated = True`.
 
 ## Estructura del repositorio
@@ -85,6 +130,7 @@ pulso-pvpc/
 ├── app/                      Web Streamlit (solo lectura de data/outputs/)
 │   ├── streamlit_app.py      Página principal
 │   ├── datos.py              Carga de ficheros y avisos
+│   ├── ahorro.py             Lógica de la calculadora de ahorro (sin Streamlit)
 │   ├── graficos.py           Gráficos Plotly
 │   ├── estilo.py             Estilos CSS
 │   └── ejemplo.py            Pronóstico de ejemplo si falta el real
@@ -94,7 +140,8 @@ pulso-pvpc/
 │   ├── features/             Variables por corte original y calendario
 │   ├── models/               Referencias, LightGBM, LASSO-AR, tuning y params.json
 │   ├── backtest/             Motor walk-forward, métricas y CLI
-│   └── forecast/             Pronóstico diario y escritura de resultados
+│   ├── forecast/             Pronóstico diario y escritura de resultados
+│   └── pvpc.py               Estimación del PVPC y su validación
 ├── tests/                    Pruebas unitarias (incluye prueba anti-fuga)
 ├── data/
 │   ├── raw/                  Datos descargados en resolución nativa
@@ -150,6 +197,7 @@ Opciones útiles:
 | `pulso-ingest` | `--full` | Rehace el histórico desde 2021 |
 | `pulso-backtest` | `--horizons`, `--refit-every-days`, `--run-time-local` | Horizontes (por defecto 2 a 7), frecuencia de reentreno (por defecto 28 días) y hora de corte (por defecto 14:00) |
 | `python -m pulso.forecast` | `--run-date AAAA-MM-DD`, `--run-time-local HH:MM` | Pronóstico para otra fecha u otra hora de corte |
+| `python -m pulso.pvpc` | `--validate` (obligatoria) | Valida la estimación del PVPC frente al PVPC real del año de test. Escribe `data/outputs/pvpc_validation.csv` y `pvpc_validation_summary.json` |
 | `pytest` | `-m network` | Ejecuta las pruebas que llaman a las APIs reales |
 
 Para usar otra carpeta de datos, define la variable de entorno `PULSO_DATA_DIR` antes de ejecutar los comandos.
@@ -160,7 +208,7 @@ La web está preparada para Streamlit Community Cloud: repositorio de GitHub, ar
 
 ## Hoja de ruta
 
-- **PVPC estimado y calculadora de ahorro.** Estimar el PVPC a partir del precio mayorista previsto y simular el ahorro de una carga flexible, comparando el resultado con un escenario de referencia con información perfecta.
+- **PVPC nivel B.** Aproximar la componente de futuros del PVPC con el histórico reciente del precio spot y comparar su error con el nivel A.
 - **Actualización diaria automática.** Ejecutar la ingesta y el pronóstico de forma programada.
 
 ## Fuentes, atribuciones y aviso

@@ -14,7 +14,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--run-date", type=date.fromisoformat)
     parser.add_argument("--run-time-local", default="14:00")
     parser.add_argument("--allow-future", action="store_true",
-                        help="Permitir simulaciones futuras sin escribir hist?rico")
+                        help="Permitir simulaciones futuras sin escribir histórico")
     args = parser.parse_args(argv)
     data = {
         "spot_hourly": read_dataset(SPOT_HOURLY_DIR),

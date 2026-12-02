@@ -12,6 +12,7 @@ from pulso.backtest.engine import _expected
 EXPECTED_COLUMNS = [
     "run_date", "cutoff_utc", "model", "horizon", "target_date",
     "start_utc", "start_local", "yhat", "yhat_p10", "yhat_p90",
+    "pvpc_eur_mwh", "pvpc_p10", "pvpc_p90", "tariff_period",
 ]
 
 
@@ -36,7 +37,8 @@ def data():
         "published_utc": publications, "price_es": 42.0, "y": -999.0,
     })
     meteo = spot[["start_utc", "published_utc"]].assign(wind_speed_100m=5.0)
-    return {"spot_hourly": spot, "redata_demand": spot.copy(), "meteo": meteo}
+    return {"spot_hourly": spot, "redata_demand": spot.copy(), "meteo": meteo,
+            "redata_pvpc": spot.rename(columns={"price_es": "pvpc_eur_mwh"})}
 
 
 @pytest.fixture
@@ -96,6 +98,15 @@ def test_exact_schema_and_published_prices(data, spy, tmp_path):
     assert set(frame.loc[frame.model.ne("omie_publicado"), "horizon"]) == set(range(2, 8))
     assert frame.loc[frame.model.ne("lgbm_meteo"), ["yhat_p10", "yhat_p90"]].isna().all().all()
     assert metadata["omie_d1_published"] is True
+    import json
+    payload = json.loads((tmp_path / "forecast_latest.json").read_text(encoding="utf-8"))
+    assert payload["columns"] == EXPECTED_COLUMNS
+    assert len(payload["forecast"]) == len(frame)
+    assert all(set(EXPECTED_COLUMNS) == set(row) for row in payload["forecast"])
+    assert omie.pvpc_eur_mwh.notna().all()
+    main = frame[frame.model.eq("lgbm_meteo")]
+    assert main.pvpc_p10.le(main.pvpc_eur_mwh).all()
+    assert main.pvpc_eur_mwh.le(main.pvpc_p90).all()
 
 
 def test_boundary_no_future_publications_and_missing_omie(data, spy, caplog):
@@ -144,6 +155,20 @@ def test_history_replaces_day_and_retains_other_days(data, spy, tmp_path):
                                   .reset_index(drop=True)[EXPECTED_COLUMNS], replacement)
 
 
+def test_pvpc_optional_when_fit_fails(data, spy, tmp_path):
+    reference, _ = forecast.run_forecast(data, "2026-12-01")
+    data["redata_pvpc"] = data["redata_pvpc"].iloc[0:0]
+    frame, metadata = forecast.run_forecast(data, "2026-12-01")
+    forecast.write_forecast(frame, metadata, tmp_path)
+    saved = pd.read_parquet(tmp_path / "forecast_latest.parquet")
+    assert list(saved) == EXPECTED_COLUMNS
+    assert any(w.startswith("PVPC no estimado:") for w in metadata["warnings"])
+    assert frame[["pvpc_eur_mwh", "pvpc_p10", "pvpc_p90"]].isna().all().all()
+    spot_cols = ["model", "horizon", "start_utc", "yhat", "yhat_p10", "yhat_p90"]
+    pd.testing.assert_frame_equal(frame[spot_cols], reference[spot_cols])
+    assert metadata["omie_d1_published"] is True
+
+
 @pytest.mark.parametrize("day,expected", [("2026-03-27", 23), ("2026-10-23", 25)])
 def test_dst_targets(data, spy, day, expected):
     # Mover el histórico conservando las horas reales del calendario local.
@@ -152,7 +177,8 @@ def test_dst_targets(data, spy, day, expected):
     spot = pd.DataFrame({"start_utc": hours.tz_convert("UTC"), "start_local": hours,
                          "published_utc": hours.tz_convert("UTC"), "price_es": 42.0})
     meteo = spot[["start_utc", "published_utc"]].assign(wind_speed_100m=5.0)
-    frame, _ = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo}, day)
+    frame, _ = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo,
+         "redata_pvpc": spot.rename(columns={"price_es": "pvpc_eur_mwh"})}, day)
     assert len(frame[frame.model.eq("lgbm_meteo") & frame.horizon.eq(2)]) == expected
 
 
@@ -163,7 +189,8 @@ def test_cli(data, spy, tmp_path, monkeypatch):
     meteo = meteo_frame("2026-11-01", "2026-12-10")
     monkeypatch.setattr(
         cli, "read_dataset",
-        lambda path: meteo if path == cli.METEO_DIR else data["spot_hourly"],
+        lambda path: (meteo if path == cli.METEO_DIR else
+                      data["redata_pvpc"] if path == cli.PVPC_DIR else data["spot_hourly"]),
     )
     monkeypatch.setattr(cli, "write_forecast",
                         lambda frame, meta: forecast.write_forecast(frame, meta, tmp_path))
@@ -277,7 +304,8 @@ def test_real_lightgbm_smoke(tmp_path, monkeypatch):
                         lambda **kwargs: LightGBMDirect(params, n_jobs=1, **kwargs))
     spot = spot_frame(date(2025, 1, 1), date(2025, 2, 16))
     meteo = meteo_publication(meteo_frame("2024-12-25", "2025-02-25"))
-    frame, meta = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo}, "2025-02-15")
+    frame, meta = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo,
+         "redata_pvpc": spot.rename(columns={"price_es": "pvpc_eur_mwh"})}, "2025-02-15")
     forecast.write_forecast(frame, meta, tmp_path)
     assert len(frame) == 456
     assert np.isfinite(frame.yhat).all()

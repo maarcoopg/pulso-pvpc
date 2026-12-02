@@ -176,6 +176,11 @@ def cargar_meta_backtest() -> dict:
     return _leer_json(OUTPUTS_DIR / "backtest_metadata.json")
 
 
+def cargar_validacion_pvpc() -> dict:
+    """Resumen del error de la estimación del PVPC ({} si aún no existe)."""
+    return _leer_json(OUTPUTS_DIR / "pvpc_validation_summary.json")
+
+
 @st.cache_data(show_spinner=False)
 def _leer_predicciones(path: str, mtime_key: float) -> pd.DataFrame:
     cols = ["model", "horizon", "start_local", "yhat", "y", "yhat_p10", "yhat_p90"]
