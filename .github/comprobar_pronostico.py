@@ -5,14 +5,16 @@ horas o si hay precios vacíos o absurdos. GitHub avisa por correo cuando un wor
 """
 
 import json
+import os
 import sys
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-hoy = datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
-meta = json.load(open("data/outputs/forecast_latest.json", encoding="utf-8"))
+hoy = os.environ.get("FECHA") or datetime.now(ZoneInfo("Europe/Madrid")).date().isoformat()
+meta = json.loads(Path("data/outputs/forecast_latest.json").read_text(encoding="utf-8"))
 fc = pd.read_parquet("data/outputs/forecast_latest.parquet")
 principal = fc[fc["model"] == meta["main_model"]]
 

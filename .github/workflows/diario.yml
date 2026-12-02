@@ -13,6 +13,12 @@ on:
   schedule:
     - cron: "20 13 * * *"
     - cron: "50 14 * * *"
+  # Ensayo sin publicar: en un PR que toque este workflow se ejecuta todo menos el push.
+  pull_request:
+    paths:
+      - ".github/workflows/diario.yml"
+      - ".github/comprobar_pronostico.py"
+      - ".github/constraints-diario.txt"
   workflow_dispatch:
     inputs:
       forzar:
@@ -37,12 +43,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          # En el ensayo (PR) se prueba el código de la rama; en lo diario, main.
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+
+      - name: Fecha del pronóstico
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # Ensayo: el último corte de las 14:00 ya pasado (hoy o ayer).
+            echo "FECHA=$(date -d '-14 hours' +%F)" >> "$GITHUB_ENV"
+          else
+            echo "FECHA=$(date +%F)" >> "$GITHUB_ENV"
+          fi
 
       - name: ¿Ya está el pronóstico de hoy?
         id: hecho
         run: |
-          hoy=$(date +%F)
+          if [ "${{ github.event_name }}" = "pull_request" ]; then exit 0; fi
+          hoy=$FECHA
           guardado=$(python3 -c "import json; print(json.load(open('data/outputs/forecast_latest.json'))['run_date'])" 2>/dev/null || echo ninguno)
           echo "Hoy $hoy · guardado $guardado"
           if [ "$guardado" = "$hoy" ] && [ "${{ inputs.forzar }}" != "true" ]; then
@@ -68,7 +85,7 @@ jobs:
 
       - name: Pronóstico
         if: steps.hecho.outputs.saltar != '1'
-        run: python -m pulso.forecast
+        run: python -m pulso.forecast --run-date "$FECHA"
 
       - name: Comprobar el pronóstico
         if: steps.hecho.outputs.saltar != '1'
@@ -79,7 +96,7 @@ jobs:
         run: python -m pulso.site
 
       - name: Subir a main
-        if: steps.hecho.outputs.saltar != '1'
+        if: steps.hecho.outputs.saltar != '1' && github.event_name != 'pull_request'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
