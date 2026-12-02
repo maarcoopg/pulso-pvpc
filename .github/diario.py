@@ -7,11 +7,12 @@ y lo descargásemos después del corte, el dato se colaría como si hubiera esta
 
 Modos (primer argumento):
 - ``diario``: si aún no es la hora de corte, consulta OMIE cada 5 minutos hasta que publique
-  el día siguiente (o hasta el corte), descarga REData y Open-Meteo, espera al corte y
-  pronostica. Si arranca tarde (GitHub retrasa a veces los cron), NO descarga OMIE: el
-  pronóstico se hace sin el día siguiente, como en el backtest cuando OMIE no ha publicado.
-  REData y Open-Meteo sí se descargan: su publicación se fecha con reglas que no dependen
-  de la hora de descarga (ver ``pulso.ingest.meta`` y ``pulso.features.meteo_publication``).
+  el día siguiente (o hasta 10 minutos antes del corte), descarga REData y Open-Meteo, espera
+  al corte y pronostica. Cada descarga tiene un plazo duro que acaba antes del corte: si se
+  pasa, el trabajo falla y no se publica nada (el checkout es efímero).
+  Si arranca tarde (GitHub retrasa a veces los cron) NO descarga nada: pronostica con lo que
+  ya estaba guardado en el repositorio, todo observado antes del corte. Sin el día siguiente
+  de OMIE, como en el backtest cuando OMIE no ha publicado.
 - ``ensayo``: prueba de tubería en los PR. Descarga todo y pronostica el último corte ya
   pasado; el resultado no se publica.
 
@@ -30,16 +31,24 @@ from zoneinfo import ZoneInfo
 MADRID = ZoneInfo("Europe/Madrid")
 CORTE = (14, 0)
 SONDEO = timedelta(minutes=5)
-MARGEN = timedelta(minutes=3)  # última consulta a OMIE como muy tarde 3 min antes del corte
+MARGEN = timedelta(minutes=10)  # última consulta a OMIE como muy tarde 10 min antes del corte
 
 
 def ahora() -> datetime:
     return datetime.now(MADRID)
 
 
-def ejecutar(*args: str, obligatorio: bool = True) -> int:
+def ejecutar(*args: str, obligatorio: bool = True, limite: datetime | None = None) -> int:
+    """Ejecuta ``python -m <args>``. Con ``limite``, lo corta si llega a esa hora (y falla)."""
     print("$", " ".join(args), flush=True)
-    codigo = subprocess.call([sys.executable, "-m", *args])
+    plazo = None if limite is None else (limite - ahora()).total_seconds()
+    if plazo is not None and plazo <= 0:
+        sys.exit(f"::error::Sin tiempo antes del corte para: {' '.join(args)}")
+    try:
+        codigo = subprocess.call([sys.executable, "-m", *args], timeout=plazo)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"::error::Descarga no terminada antes del corte: {' '.join(args)}. "
+                 "No se publica nada.")
     if codigo and obligatorio:
         sys.exit(codigo)
     return codigo
@@ -73,7 +82,8 @@ def diario() -> None:
     if inicio < corte - MARGEN:
         print(f"A tiempo: corte {corte:%H:%M}, ahora {inicio:%H:%M}.", flush=True)
         while True:
-            ejecutar("pulso.ingest", "--sources", "omie", obligatorio=False)
+            limite = corte - timedelta(minutes=1)
+            ejecutar("pulso.ingest", "--sources", "omie", obligatorio=False, limite=limite)
             if omie_manana_publicado(hoy):
                 print("OMIE ya ha publicado mañana.", flush=True)
                 break
@@ -82,13 +92,15 @@ def diario() -> None:
                       "se pronostica sin ese día.", flush=True)
                 break
             time.sleep(SONDEO.total_seconds())
+        # Cada fuente por separado: un fallo de REData no impide descargar Open-Meteo.
+        for fuente in ("redata", "meteo"):
+            if ejecutar("pulso.ingest", "--sources", fuente, obligatorio=False, limite=limite):
+                print(f"::warning::{fuente} con errores; se sigue con lo disponible.",
+                      flush=True)
     else:
         print(f"::warning::Arranque tarde ({inicio:%H:%M}, corte {corte:%H:%M}): no se "
-              "descarga OMIE para no usar datos publicados después del corte.", flush=True)
-
-    if ejecutar("pulso.ingest", "--sources", "redata", "meteo", obligatorio=False):
-        print("::warning::REData/Open-Meteo con errores; se sigue con lo disponible.",
-              flush=True)
+              "descarga nada; se pronostica con los datos ya guardados (observados antes "
+              "del corte).", flush=True)
 
     espera = (corte + timedelta(minutes=1) - ahora()).total_seconds()
     if espera > 0:

@@ -30,7 +30,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: pronostico-diario-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  group: ${{ github.event_name == 'pull_request' && format('pronostico-pr-{0}', github.event.number) || 'pronostico-diario' }}
   cancel-in-progress: false
 
 jobs:
@@ -44,8 +44,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # En el ensayo (PR) se prueba el código de la rama; en lo diario, main.
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+          # En el ensayo (PR) se prueba el código del PR (ref por defecto); en lo diario, main.
+          ref: ${{ github.event_name != 'pull_request' && 'main' || '' }}
 
       - name: ¿Ya está el pronóstico de hoy?
         id: hecho
