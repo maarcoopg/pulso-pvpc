@@ -25,6 +25,7 @@ from pulso.ingest import http, meta, storage
 log = logging.getLogger(__name__)
 
 CHUNK_DAYS = 15
+GENERATION_CHUNK_DAYS = 365  # resolución diaria: como máximo un año por petición
 PAUSE_S = 0.3  # cortesía entre peticiones consecutivas
 _NO_DATA_MARKER = "no hay datos"
 
@@ -144,6 +145,50 @@ def fetch_demand(start: date, end: date) -> pd.DataFrame:
         "geo_ids": REDATA_PENINSULAR_GEO_ID,
     }
     return _fetch("demanda/evolucion", "Demanda", "demand_mw", start, end, extra, _demand_rule)
+
+
+def fetch_generation(start: date, end: date) -> pd.DataFrame:
+    """Generación peninsular diaria (MWh), con inicio del día local expresado en UTC."""
+    technologies = {
+        "Eólica": "wind_mwh",
+        "Solar fotovoltaica": "solar_pv_mwh",
+        "Solar térmica": "solar_thermal_mwh",
+    }
+    columns = ["start_utc", *technologies.values(), *meta.META_COLUMNS]
+    extra = {
+        "time_trunc": "day",
+        "geo_trunc": "electric_system",
+        "geo_limit": "peninsular",
+        "geo_ids": REDATA_PENINSULAR_GEO_ID,
+    }
+    frames = []
+    for a, b in _chunks(start, end, days=GENERATION_CHUNK_DAYS):
+        payload = _request("generacion/estructura-generacion", a, b, extra)
+        rows: dict[pd.Timestamp, dict[str, Any]] = {}
+        for item in payload.get("included", []):
+            attrs = item.get("attributes", {})
+            column = technologies.get(attrs.get("title"))
+            for value in attrs.get("values") or []:
+                instant = pd.Timestamp(value["datetime"])
+                if not a <= instant.date() <= b:
+                    continue
+                instant = instant.tz_convert("UTC")
+                row = rows.setdefault(instant, {"start_utc": instant})
+                if column is not None:
+                    row[column] = value["value"]
+        if rows:
+            chunk = pd.DataFrame(rows.values()).reindex(
+                columns=["start_utc", *technologies.values()]
+            )
+            chunk["downloaded_utc"] = meta.utc_now()
+            frames.append(chunk)
+        time.sleep(PAUSE_S)
+    if not frames:
+        return pd.DataFrame(columns=columns)
+    out = pd.concat(frames, ignore_index=True).drop_duplicates("start_utc", keep="last")
+    out = out.sort_values("start_utc").reset_index(drop=True)
+    log.info("REData generación: %d días (%s..%s)", len(out), start, end)
+    return meta.annotate(out, meta.generation_publication(out["start_utc"]))[columns]
 
 
 def reannotate_demand(directory: Path) -> list[Path]:

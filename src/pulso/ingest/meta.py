@@ -18,6 +18,7 @@ from datetime import time
 
 import pandas as pd
 
+from pulso import config
 from pulso.config import MARKET_TZ
 
 META_COLUMNS = ["start_local", "published_utc", "published_estimated", "downloaded_utc"]
@@ -35,6 +36,9 @@ DEMAND_PUBLICATION_DELAY_DAYS = 6
 DEMAND_PUBLICATION_LOCAL = time(0, 0)
 
 PUBLICATION_RULES = {
+    "generation": (
+        f"00:00 Madrid de X+{config.GENERATION_PUBLICATION_LAG_DAYS} días (supuesto)"
+    ),
     "omie": "13:00 Madrid del día anterior a la entrega",
     "pvpc": "20:15 Madrid del día anterior a la entrega",
     "demand": "00:00 Madrid del sexto día tras la entrega (retraso medido ~5 días)",
@@ -66,6 +70,11 @@ def demand_publication(start_utc: pd.Series) -> pd.Series:
     return local_day_publication(
         start_utc, DEMAND_PUBLICATION_DELAY_DAYS, DEMAND_PUBLICATION_LOCAL
     )
+
+
+def generation_publication(start_utc: pd.Series) -> pd.Series:
+    """Generación diaria: medianoche local de X + el retraso configurado."""
+    return local_day_publication(start_utc, config.GENERATION_PUBLICATION_LAG_DAYS, time(0))
 
 
 def annotate(df: pd.DataFrame, rule_utc: pd.Series) -> pd.DataFrame:

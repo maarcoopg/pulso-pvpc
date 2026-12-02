@@ -33,6 +33,9 @@ DEMAND_DIR: Path = RAW_DIR / "redata_demand"  # demanda peninsular horaria (REE)
 # Previsiones meteo "de entonces" (Open-Meteo Previous Runs), formato largo:
 # start_utc, point, lead_days (1..7), una columna por variable de METEO_VARIABLES.
 METEO_DIR: Path = RAW_DIR / "meteo_previous_runs"
+# Generación peninsular diaria por tecnología (REE): start_utc = inicio del día local,
+# columnas wind_mwh, solar_pv_mwh, solar_thermal_mwh + published_utc (regla conservadora).
+GENERATION_DIR: Path = RAW_DIR / "redata_generation"
 
 # --- Tiempo ----------------------------------------------------------------
 # Todo se guarda en UTC; Europe/Madrid solo para interpretar fechas de mercado y mostrar.
@@ -76,3 +79,7 @@ METEO_POINTS: dict[str, tuple[float, float, str]] = {
 # Una corrida se considera disponible METEO_AVAILABILITY_LAG_H horas después de su inicio.
 # Con el corte de las 14:00 de Madrid (12-13 UTC) solo vale la corrida de las 00 UTC del día.
 METEO_AVAILABILITY_LAG_H = 8
+
+# Generación diaria REE: el día X se observa publicado ~6 días después; se usa X+7 a las
+# 00:00 de Madrid como publicación (margen de un día) y se documenta como supuesto.
+GENERATION_PUBLICATION_LAG_DAYS = 7
