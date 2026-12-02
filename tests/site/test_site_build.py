@@ -108,7 +108,9 @@ def test_build_con_datos_reales(site):
     ctx = build.construir(RAIZ / "data" / "outputs", site)
     fc = _comprobar_contrato(site)
     assert ctx["cifra_txt"]  # hay backtest: la cifra del hero sale del resumen
-    assert len(fc["days"]) == 7
+    # D+2..D+7 siempre; D+1 (publicado) solo si OMIE lo había publicado al corte
+    assert len(fc["days"]) in (6, 7)
+    assert sum(d["kind"] == "estimado" for d in fc["days"]) == 6
     html = (site / "index.html").read_text(encoding="utf-8")
     assert "Versión 2" in html and pagina_autor() in html
     # el explorador del backtest tiene un fichero por antelación x mes
