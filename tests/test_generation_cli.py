@@ -39,6 +39,6 @@ def test_generation_failure_keeps_prices_and_meteo(monkeypatch):
             raise RuntimeError("fixture failure")
 
     monkeypatch.setattr(cli, "ingest_redata_series", ingest)
-    assert "generation" in cli._parse_args([]).sources
-    assert cli.main([]) == 1
+    assert "generation" not in cli._parse_args([]).sources
+    assert cli.main(["--sources", "omie", "redata", "meteo", "generation"]) == 1
     assert calls == ["prices", "PVPC", "demanda", "generación", "meteo", "quality"]

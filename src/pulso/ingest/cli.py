@@ -161,7 +161,7 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="pulso-ingest", description=__doc__.splitlines()[0])
     p.add_argument(
         "--sources", nargs="+", choices=["omie", "redata", "meteo", "generation"],
-        default=["omie", "redata", "meteo", "generation"],
+        default=["omie", "redata", "meteo"],  # "generation" solo bajo demanda
     )
     p.add_argument("--start", type=date.fromisoformat, help="fecha inicial (AAAA-MM-DD)")
     p.add_argument("--end", type=date.fromisoformat,
