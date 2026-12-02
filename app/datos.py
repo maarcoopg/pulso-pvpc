@@ -37,17 +37,29 @@ FORECAST_COLUMNS = (
     "yhat_p90",
 )
 MODELO_PUBLICADO = "omie_publicado"
-MODELO_PRINCIPAL = "lgbm_direct"
+MODELO_PRINCIPAL = "lgbm_meteo"
+MODELO_V1 = "lgbm_direct"  # respaldo mientras las salidas no traigan aún lgbm_meteo
 REFERENCIA = "persistence_last_day"
 
 # Nombres para humanos: (corto, técnico)
 MODELOS = {
-    "lgbm_direct": ("LightGBM (Pulso)", "LightGBM directo por horizonte, modelo de Pulso"),
+    "lgbm_meteo": (
+        "Pulso (con meteo)", "LightGBM directo por horizonte con previsión meteorológica",
+    ),
+    "lgbm_direct": ("Pulso v1 (sin meteo)", "LightGBM directo por horizonte, sin meteorología"),
     "lasso_ar": ("LASSO-AR", "LASSO autorregresivo, inspirado en LEAR"),
     "persistence_last_day": ("Ref. persistencia", "repite el último día de precios ya publicado"),
     "lag7_weekly": ("Ref. semanal", "repite el mismo día de la semana anterior"),
 }
-ORDEN_MODELOS = ("lgbm_direct", "lasso_ar", "persistence_last_day", "lag7_weekly")
+ORDEN_MODELOS = ("lgbm_meteo", "lgbm_direct", "lasso_ar", "persistence_last_day", "lag7_weekly")
+
+
+def modelo_principal(modelos) -> str:
+    """lgbm_meteo si los datos lo traen; si solo hay salidas de v1, lgbm_direct."""
+    presentes = set(modelos)
+    if MODELO_PRINCIPAL not in presentes and MODELO_V1 in presentes:
+        return MODELO_V1
+    return MODELO_PRINCIPAL
 
 
 def _mtime(path: Path) -> float:
@@ -168,7 +180,7 @@ def cargar_meta_backtest() -> dict:
 def _leer_predicciones(path: str, mtime_key: float) -> pd.DataFrame:
     cols = ["model", "horizon", "start_local", "yhat", "y", "yhat_p10", "yhat_p90"]
     df = pd.read_parquet(path, columns=cols)
-    df = df[df["model"] == MODELO_PRINCIPAL].drop(columns="model")
+    df = df[df["model"] == modelo_principal(df["model"].unique())].drop(columns="model")
     df["start_local"] = pd.to_datetime(df["start_local"], utc=True).dt.tz_convert(TZ)
     df["mes"] = df["start_local"].dt.strftime("%Y-%m")
     return df.sort_values(["horizon", "start_local"]).reset_index(drop=True)

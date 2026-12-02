@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from pulso import config
-from pulso.ingest import omie, redata, storage
+from pulso.ingest import omie, openmeteo, redata, storage
 from pulso.ingest.checks import check_hourly
 
 log = logging.getLogger("pulso.ingest")
@@ -104,6 +104,44 @@ def ingest_redata_series(
     storage.upsert_by_year(fetch(first, end), directory)
 
 
+def ingest_meteo(start: date | None, end: date, full: bool) -> None:
+    """Descarga previsiones "de entonces" (Previous Runs) pendientes, en fechas UTC.
+
+    Se vuelve a pedir desde 8 días antes de la última hora guardada (que suele ser futura,
+    hasta hoy + 7): así se rellenan los plazos que aún no existían en la descarga anterior.
+    """
+    last = None if full else storage.last_timestamp(config.METEO_DIR)
+    if start is not None:
+        start = max(start, config.METEO_START)
+    first = start or (
+        max(config.METEO_START, last.tz_convert("UTC").date() - timedelta(days=8))
+        if last is not None else config.METEO_START
+    )
+    if first > end:
+        return
+    frame = drop_unavailable_runs(openmeteo.download_range(first, end), _now_utc())
+    storage.upsert_by_year(frame, config.METEO_DIR, key=("start_utc", "point", "lead_days"))
+
+
+def _now_utc() -> pd.Timestamp:
+    return pd.Timestamp.now(tz="UTC")
+
+
+def drop_unavailable_runs(frame: pd.DataFrame, now_utc: pd.Timestamp) -> pd.DataFrame:
+    """Quita filas cuya corrida (floor_6h(T) - N días) aún no estaba disponible al descargar.
+
+    Para horas futuras, Open-Meteo rellena los ``_previous_dayN`` que todavía no existen con
+    la última corrida disponible. Guardarlos mezclaría plazos; se descartan y la siguiente
+    descarga (con solape) los trae cuando la corrida real ya exista.
+    """
+    if frame.empty:
+        return frame
+    start = pd.to_datetime(frame["start_utc"], utc=True)
+    init = start.dt.floor("6h") - pd.to_timedelta(frame["lead_days"].astype(int), unit="D")
+    ready = init + pd.Timedelta(hours=config.METEO_AVAILABILITY_LAG_H) <= now_utc
+    return frame.loc[ready.to_numpy()].reset_index(drop=True)
+
+
 def report_spot_quality() -> bool:
     """Comprueba que la serie horaria de precios no tiene huecos ni duplicados."""
     hourly = storage.read_dataset(config.SPOT_HOURLY_DIR)
@@ -120,9 +158,13 @@ def report_spot_quality() -> bool:
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="pulso-ingest", description=__doc__.splitlines()[0])
-    p.add_argument("--sources", nargs="+", choices=["omie", "redata"], default=["omie", "redata"])
+    p.add_argument(
+        "--sources", nargs="+", choices=["omie", "redata", "meteo"],
+        default=["omie", "redata", "meteo"],
+    )
     p.add_argument("--start", type=date.fromisoformat, help="fecha inicial (AAAA-MM-DD)")
-    p.add_argument("--end", type=date.fromisoformat, help="fecha final (por defecto, mañana)")
+    p.add_argument("--end", type=date.fromisoformat,
+                   help="fecha final (mañana; meteo: hoy + 8 días)")
     p.add_argument("--full", action="store_true", help="ignora lo guardado y rehace el histórico")
     p.add_argument("--workers", type=int, default=4, help="descargas OMIE en paralelo")
     p.add_argument("--check", action="store_true", help="solo comprueba huecos, sin descargar")
@@ -139,6 +181,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
+    meteo_failed = False
     if not args.check:
         tomorrow = _today() + timedelta(days=1)
         end = args.end or tomorrow
@@ -153,7 +196,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "demanda", config.DEMAND_DIR, redata.fetch_demand, config.HISTORY_START,
                 args.start, min(end, _today()), args.full,
             )
-    return 0 if report_spot_quality() else 1
+        if "meteo" in args.sources:
+            try:
+                ingest_meteo(args.start, args.end or (_today() + timedelta(days=8)), args.full)
+            except Exception:  # la meteo no debe tumbar la ingesta de precios
+                log.exception("Meteo: la descarga ha fallado; se conserva lo ya guardado")
+                meteo_failed = True
+    spot_ok = report_spot_quality()
+    return 0 if spot_ok and not meteo_failed else 1
 
 
 if __name__ == "__main__":

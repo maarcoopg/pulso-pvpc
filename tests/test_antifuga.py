@@ -15,8 +15,10 @@ from datetime import date, timedelta
 import pandas as pd
 
 from pulso.backtest.engine import run_backtest
-from pulso.config import MARKET_TZ
+from pulso.config import MARKET_TZ, METEO_AVAILABILITY_LAG_H
+from pulso.features import build_prediction_features, meteo_init_utc, meteo_publication
 from pulso.models.baselines import Lag7Weekly, PersistenceLastDay
+from tests.features.test_meteo import meteo_frame
 from tests.models.synthetic import cutoff_for, spot_frame, value
 
 HORIZONS = range(2, 8)
@@ -118,3 +120,46 @@ def test_trampas_publicadas_un_minuto_despues_no_afectan():
     assert persistence["yhat"].iloc[0] == value(run, 0)
     # Los reales (trampa) solo se usan para puntuar, después de predecir.
     assert (out["y"] == TRAP).all()
+
+
+class FeatureProbe(Lag7Weekly):
+    """Predice como Lag7 y guarda las variables meteo que vería un modelo en el corte."""
+
+    name = "feature_probe"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.features: dict[date, pd.DataFrame] = {}
+
+    def predict(self, data, run_date, cutoff_utc, horizons):
+        meteo_cols = lambda f: f[[c for c in f if c.startswith("f_meteo_")]]  # noqa: E731
+        self.features[run_date] = meteo_cols(
+            build_prediction_features(data, run_date, cutoff_utc, list(horizons))
+        )
+        return super().predict(data, run_date, cutoff_utc, horizons)
+
+
+def test_meteo_de_corridas_posteriores_no_llega_ni_cambia_nada():
+    """Motor real con meteo: ninguna corrida posterior a floor6(corte - lag), con DST."""
+    spot = spot_frame()
+    clean = meteo_publication(meteo_frame("2025-03-01", "2025-11-10"))
+    start, end = date(2025, 3, 27), date(2025, 3, 31)  # D+2 cruza el día de 23 h
+    trapped = clean.copy()
+    variables = ["wind_speed_100m", "shortwave_radiation", "temperature_2m"]
+    # Trampa: toda corrida que no estaría disponible en el último corte del intervalo.
+    latest = (cutoff_for(end) - pd.Timedelta(hours=METEO_AVAILABILITY_LAG_H)).floor("6h")
+    trapped.loc[(meteo_init_utc(trapped) > latest).to_numpy(), variables] = TRAP
+    runs = []
+    for meteo in (clean, trapped):
+        spy = Spy(FeatureProbe())
+        run_backtest([spy], {"spot_hourly": spot, "meteo": meteo}, start, end,
+                     horizons=HORIZONS, run_time_local="14:00", refit_every_days=28)
+        runs.append(spy.inner.features)
+    for run_date in runs[0]:
+        honest, cheat = runs[0][run_date], runs[1][run_date]
+        pd.testing.assert_frame_equal(honest, cheat)
+        assert not cheat.isin([TRAP]).any().any()
+        # El viento sintético codifica la corrida usada (horas desde 1970).
+        init = pd.to_datetime(honest["f_meteo_wind"].dropna() * 3600, unit="s", utc=True)
+        allowed = (cutoff_for(run_date) - pd.Timedelta(hours=METEO_AVAILABILITY_LAG_H))
+        assert len(init) and (init <= allowed.floor("6h")).all()

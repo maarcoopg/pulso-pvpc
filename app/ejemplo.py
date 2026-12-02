@@ -56,7 +56,7 @@ def forecast_de_ejemplo(run_date: date | None = None) -> tuple[pd.DataFrame, dic
         ancho = 14 + 5 * h
         p50 = real + rng.normal(0, 3, len(real))
         filas.append(
-            _bloque(run_date, cutoff, "lgbm_direct", h, d, horas, p50, (p50 - ancho, p50 + ancho))
+            _bloque(run_date, cutoff, "lgbm_meteo", h, d, horas, p50, (p50 - ancho, p50 + ancho))
         )
         filas.append(_bloque(run_date, cutoff, "persistence_last_day", h, d, horas, previo, None))
     df = pd.concat(filas, ignore_index=True)

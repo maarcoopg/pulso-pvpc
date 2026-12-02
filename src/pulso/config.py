@@ -30,6 +30,9 @@ OMIE_RAW_DIR: Path = RAW_DIR / "omie_marginal"  # resolución nativa (60 o 15 mi
 SPOT_HOURLY_DIR: Path = PROCESSED_DIR / "spot_hourly"  # precio spot agregado a hora
 PVPC_DIR: Path = RAW_DIR / "redata_pvpc"  # PVPC real horario (REE)
 DEMAND_DIR: Path = RAW_DIR / "redata_demand"  # demanda peninsular horaria (REE)
+# Previsiones meteo "de entonces" (Open-Meteo Previous Runs), formato largo:
+# start_utc, point, lead_days (1..7), una columna por variable de METEO_VARIABLES.
+METEO_DIR: Path = RAW_DIR / "meteo_previous_runs"
 
 # --- Tiempo ----------------------------------------------------------------
 # Todo se guarda en UTC; Europe/Madrid solo para interpretar fechas de mercado y mostrar.
@@ -48,3 +51,28 @@ REDATA_PENINSULAR_GEO_ID = 8741
 
 HTTP_USER_AGENT = "pulso-pvpc/0.1 (open-data forecasting project)"
 HTTP_TIMEOUT_S = 30
+
+# --- Meteorología (fase 6) ----------------------------------------------------
+OPENMETEO_PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+# Modelo fijo (no "best_match", que puede cambiar de modelo con el tiempo).
+# Su histórico en Previous Runs empieza en marzo de 2024.
+METEO_MODEL = "ecmwf_ifs025"
+METEO_START: date = date(2024, 3, 1)
+METEO_VARIABLES: tuple[str, ...] = ("wind_speed_100m", "shortwave_radiation", "temperature_2m")
+METEO_MAX_LEAD_DAYS = 7
+# Puntos representativos: nombre -> (latitud, longitud, papel).
+METEO_POINTS: dict[str, tuple[float, float, str]] = {
+    "burgos": (42.34, -3.70, "viento"),
+    "galicia": (43.00, -7.90, "viento"),
+    "zaragoza": (41.65, -0.89, "viento"),
+    "sevilla": (37.39, -5.98, "sol"),
+    "ciudad_real": (38.99, -3.93, "sol"),
+    "badajoz": (38.88, -6.97, "sol"),
+    "madrid": (40.42, -3.70, "temperatura"),
+    "barcelona": (41.39, 2.17, "temperatura"),
+}
+# Regla anti-fuga: el valor `_previous_dayN` de la hora T sale de una corrida iniciada
+# como muy tarde en T - N*24h (comprobado empíricamente: bloques de 6 h, init = floor6(T) - N días).
+# Una corrida se considera disponible METEO_AVAILABILITY_LAG_H horas después de su inicio.
+# Con el corte de las 14:00 de Madrid (12-13 UTC) solo vale la corrida de las 00 UTC del día.
+METEO_AVAILABILITY_LAG_H = 8

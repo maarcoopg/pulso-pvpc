@@ -39,6 +39,8 @@ from pulso.models.base import PREDICTION_COLUMNS, QUANTILE_COLUMNS, DataBundle
 
 PARAMS_PATH = Path(__file__).with_name("params.json")
 FEATURE_PREFIX = "f_"
+#: Variables meteorológicas opcionales; solo las usa quien lo pide (ablación limpia).
+METEO_PREFIX = "f_meteo_"
 SPOT_DATASET = "spot_hourly"
 #: Días iniciales del histórico sin fila de entrenamiento (los lags aún no existen).
 MIN_HISTORY_DAYS = 28
@@ -90,9 +92,13 @@ def default_feature_builder() -> FeatureBuilder:
     return build_prediction_features
 
 
-def feature_columns(table: pd.DataFrame) -> list[str]:
-    """Columnas ``f_*`` en orden de aparición."""
-    cols = [c for c in table.columns if str(c).startswith(FEATURE_PREFIX)]
+def feature_columns(table: pd.DataFrame, include_meteo: bool = False) -> list[str]:
+    """Columnas ``f_*`` en orden de aparición (sin ``f_meteo_*`` salvo ``include_meteo``)."""
+    cols = [
+        c for c in table.columns
+        if str(c).startswith(FEATURE_PREFIX)
+        and (include_meteo or not str(c).startswith(METEO_PREFIX))
+    ]
     if not cols:
         raise ValueError("Tabla de features sin columnas f_*")
     return cols
@@ -191,7 +197,8 @@ class LightGBMDirect:
     ``params`` (si no se pasa, se lee de ``params.json``) admite los argumentos de
     ``lightgbm.LGBMRegressor`` más ``train_window_days`` (None = ventana creciente).
     ``quantiles=False`` entrena solo el P50 (lo usa el tuning para ir más rápido) y
-    ``conformal=False`` desactiva la calibración CQR del intervalo.
+    ``conformal=False`` desactiva la calibración CQR del intervalo. ``use_meteo=True`` añade
+    las columnas ``f_meteo_*`` (exige que la tabla las traiga); por defecto se excluyen.
     """
 
     QUANTILE_ALPHAS: ClassVar[dict[str, float]] = {"yhat_p10": 0.1, "yhat_p90": 0.9}
@@ -208,8 +215,10 @@ class LightGBMDirect:
         n_jobs: int = -1,
         table_builder: TableBuilder | None = None,
         feature_builder: FeatureBuilder | None = None,
+        use_meteo: bool = False,
     ) -> None:
         self.name = name
+        self.use_meteo = use_meteo
         self.params = dict(params) if params is not None else load_params("lgbm")
         self.quantiles = quantiles
         self.conformal = conformal
@@ -251,7 +260,9 @@ class LightGBMDirect:
         table = labelled(table)
         if table.empty:
             raise ValueError(f"{self.name}: ninguna fila con objetivo publicado")
-        self.features = feature_columns(table)
+        self.features = feature_columns(table, include_meteo=self.use_meteo)
+        if self.use_meteo and not any(c.startswith(METEO_PREFIX) for c in self.features):
+            raise ValueError(f"{self.name}: sin columnas {METEO_PREFIX}* (¿falta meteo?)")
         self.models = {}
         self.calibration = (
             self._calibrate(table) if self.quantiles and self.conformal else {}

@@ -27,6 +27,7 @@ from datos import (
     fecha_corta,
     fecha_larga,
     mes_legible,
+    modelo_principal,
     num,
     reiniciar_avisos,
 )
@@ -89,7 +90,8 @@ meta_bt = cargar_meta_backtest()
 preds = cargar_predicciones()
 fc_all = pron.df
 pub = fc_all[fc_all["model"] == MODELO_PUBLICADO].sort_values("start_local")
-fc = fc_all[(fc_all["model"] == MODELO_PRINCIPAL) & (fc_all["horizon"] >= 2)].sort_values("start_local")
+PRINCIPAL_FC = modelo_principal(fc_all["model"].unique())
+fc = fc_all[(fc_all["model"] == PRINCIPAL_FC) & (fc_all["horizon"] >= 2)].sort_values("start_local")
 
 # Lo que dicen los propios ficheros (nada de cifras fijas en el texto)
 _q = pron.meta.get("quantiles") or [0.1, 0.9]
@@ -101,9 +103,11 @@ VECES = f"{NOMINAL // 10} de cada 10 veces" if NOMINAL % 10 == 0 else f"el {NOMI
 CORTE = str(pron.meta.get("run_time_local") or "14:00")
 
 glob = None
+PRINCIPAL_BT = (modelo_principal(resumen["model"].unique()) if resumen is not None
+                else MODELO_PRINCIPAL)
 if resumen is not None:
     g = resumen[resumen["dimension"] == "global"].set_index("model")
-    if MODELO_PRINCIPAL in g.index and REFERENCIA in g.index:
+    if PRINCIPAL_BT in g.index and REFERENCIA in g.index:
         glob = g
 
 # --- 1. Hero ------------------------------------------------------------------
@@ -121,10 +125,10 @@ except (TypeError, ValueError):
 serie_pulso = pd.concat([pub["yhat"], fc["yhat"]]).to_numpy()
 
 if glob is not None:
-    skill = float(glob.loc[MODELO_PRINCIPAL, "skill"])
-    mae_m = float(glob.loc[MODELO_PRINCIPAL, "mae"])
+    skill = float(glob.loc[PRINCIPAL_BT, "skill"])
+    mae_m = float(glob.loc[PRINCIPAL_BT, "mae"])
     mae_r = float(glob.loc[REFERENCIA, "mae"])
-    n = int(glob.loc[MODELO_PRINCIPAL, "n"])
+    n = int(glob.loc[PRINCIPAL_BT, "n"])
     cifra = f'{num(skill * 100)}<small>%</small>'
     titular = ("menos error que la <em>referencia de persistencia</em>: repetir el último día "
                "de precios publicado, el benchmark más difícil de batir a corto plazo.")  # fmt: skip
@@ -148,8 +152,9 @@ st.html(f"""
   {svg_pulso(serie_pulso)}
   <div class="p-stats">{stats}</div>
   <p class="p-meta">Actualizado {fecha_larga(run_date)} · corte {escape(CORTE)} (hora peninsular)</p>
-  <p class="p-meta">Versión 1 · modelo sin datos meteorológicos. En desarrollo: previsión de
-  viento, radiación solar y temperatura como variables del modelo.</p>
+  <p class="p-meta">Versión 2 · incorpora la previsión de viento, radiación solar y temperatura
+  (ECMWF vía Open-Meteo) tal como estaba disponible el día del pronóstico. El último día (D+7)
+  queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
 </section>
 """)
 
@@ -257,11 +262,12 @@ st.html("""
 </div>
 <p class="p-lead">Un modelo solo aporta valor si mejora a estas referencias. Se compara además con
 un <b>LASSO autorregresivo (inspirado en LEAR)</b>, referencia académica del sector, y con el
-<b>LightGBM (modelo de Pulso)</b>, entrenado por horizonte. Cuanto más baja la línea, menor error.</p>
+<b>LightGBM de Pulso</b>, entrenado por horizonte, en sus dos versiones: con previsión
+meteorológica (v2, la actual) y sin ella (v1). Cuanto más baja la línea, menor error.</p>
 """)
 if resumen is not None:
     grafico(graficos.mae_por_horizonte(resumen, P))
-    hz = resumen[(resumen["dimension"] == "horizon") & (resumen["model"] == MODELO_PRINCIPAL)].copy()
+    hz = resumen[(resumen["dimension"] == "horizon") & (resumen["model"] == PRINCIPAL_BT)].copy()
     hz["h"] = hz["value"].astype(int)
     celdas = "".join(
         f'<div><b>{"+" if r.skill > 0 else ""}{num(r.skill * 100, 0)}%</b><span>D+{r.h}</span></div>'
@@ -291,7 +297,7 @@ def texto_cobertura() -> str:
     """Nota sobre la franja calculada con backtest_summary.csv, no escrita a mano."""
     if resumen is None:
         return ""
-    r = resumen[resumen["model"] == MODELO_PRINCIPAL]
+    r = resumen[resumen["model"] == PRINCIPAL_BT]
     cov_hz = pd.to_numeric(r.loc[r["dimension"] == "horizon", "coverage_p10_p90"], errors="coerce")
     cov_hz = cov_hz.dropna()
     if cov_hz.empty:
@@ -361,8 +367,9 @@ st.html(f"""
   <li><b>Qué predice:</b> el precio horario del mercado diario español (OMIE, €/MWh) de D+2 a D+7.
   D+1 no se predice: se muestra el precio publicado por OMIE cuando ya está completo a la hora
   del corte.</li>
-  <li><b>Sin meteorología todavía.</b> Viento y sol mueven el precio; incorporarlos sin hacer
-  trampa (con las previsiones que había entonces, no con lo que pasó) es la próxima fase.</li>
+  <li><b>Meteorología sin trampa.</b> Viento, sol y temperatura entran como la previsión que
+  existía al corte (corridas anteriores de ECMWF), nunca como lo que pasó después. A D+7 esa
+  previsión aún no está publicada, así que ese día depende casi solo del histórico de precios.</li>
   <li><b>No es una factura ni una recomendación.</b> El PVPC añade peajes, cargos, impuestos y una parte
   ligada a futuros; aquí solo se muestra el precio mayorista. 100 €/MWh = 0,10 €/kWh.</li>
 </ul>
@@ -370,6 +377,8 @@ st.html(f"""
 <ul class="p-lista">
   <li>Precios del mercado diario: <a href="https://www.omie.es" target="_blank" rel="noopener">OMIE</a>
   (Operador del Mercado Ibérico de Energía).</li>
+  <li>Previsión meteorológica: <a href="https://open-meteo.com" target="_blank"
+  rel="noopener">Open-Meteo</a> (modelo ECMWF IFS, archivo de corridas anteriores).</li>
   <li>Demanda y PVPC: <a href="https://www.ree.es/es/datos/apidatos" target="_blank" rel="noopener">REData,
   Red Eléctrica de España</a>.</li>
   <li>Los datos pertenecen a sus titulares y se usan según sus condiciones de uso;
