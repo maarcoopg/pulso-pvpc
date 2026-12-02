@@ -27,6 +27,9 @@ FORECAST_COLUMNS = [
 ]
 HISTORY_COLUMNS = [*FORECAST_COLUMNS, "model_version", "params_hash"]
 HISTORY_KEY = ["run_date", "model", "start_utc"]
+MAIN_MODEL = "lgbm_meteo"
+# Generación del modelo principal: v2 = LightGBM directo con previsión meteorológica.
+MODEL_GENERATION = "v2"
 log = logging.getLogger(__name__)
 
 
@@ -36,7 +39,17 @@ def run_forecast(
     run_time_local: str = "14:00",
     *, allow_future: bool = False,
 ) -> tuple[pd.DataFrame, dict]:
-    """Entrena LightGBM y rivales; no necesita reales de los días pronosticados."""
+    """Entrena LightGBM (con meteo) y rivales; no necesita reales de los días pronosticados.
+
+    El modelo principal exige el dataset ``meteo`` (ya pasado por ``meteo_publication``):
+    sin él falla en vez de degradarse en silencio a un modelo sin meteorología.
+    """
+    meteo = data.get("meteo")
+    if meteo is None or meteo.empty:
+        raise ValueError(
+            f"{MAIN_MODEL} necesita el dataset meteo (data/raw/meteo_previous_runs) y está "
+            "vacío o no existe; descárguelo con `python -m pulso.ingest --sources meteo`",
+        )
     day = datetime.now(MARKET_TZ).date() if run_date is None else pd.Timestamp(run_date).date()
     run_time = time.fromisoformat(run_time_local)
     if run_time.tzinfo is not None:
@@ -52,9 +65,12 @@ def run_forecast(
     spot = visible.get("spot_hourly", pd.DataFrame())
     if spot.empty:
         raise ValueError("Se requiere spot_hourly visible al corte")
+    if visible.get("meteo", pd.DataFrame()).empty:
+        raise ValueError(f"{MAIN_MODEL}: ninguna corrida meteo publicada al corte "
+                         f"{cutoff.isoformat()}")
     if spot.start_utc.duplicated().any():
         raise ValueError("spot_hourly contiene horas duplicadas")
-    models = [LightGBMDirect(), PersistenceLastDay(), Lag7Weekly()]
+    models = [LightGBMDirect(use_meteo=True, name=MAIN_MODEL), PersistenceLastDay(), Lag7Weekly()]
     expected = _expected(day, range(2, 8))
     parts = []
     for model in models:
@@ -90,8 +106,9 @@ def run_forecast(
     )
     params_hash = hashlib.sha256(PARAMS_PATH.read_bytes()).hexdigest()
     git_version = _git_version()
-    model_version = (git_version[:12] if git_version and git_version != "unknown"
-                     else params_hash[:12])
+    model_version = MODEL_GENERATION + "-" + (
+        git_version[:12] if git_version and git_version != "unknown" else params_hash[:12]
+    )
     metadata = {
         "allow_future": allow_future, "future_cutoff": bool(future_cutoff),
         "model_version": model_version, "params_hash": params_hash,
@@ -99,6 +116,8 @@ def run_forecast(
         "run_time_local": run_time_local, "timezone": str(MARKET_TZ),
         "publication_rule": "published_utc <= cutoff_utc",
         "git_version": git_version,
+        "main_model": models[0].name, "model_generation": MODEL_GENERATION,
+        "use_meteo": True,
         "hyperparameters": {models[0].name: models[0].params},
         "quantiles": [0.1, 0.9], "conformal": models[0].conformal,
         "seed": models[0].seed,

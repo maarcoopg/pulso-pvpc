@@ -35,23 +35,29 @@ def data():
         "start_utc": hours.tz_convert("UTC"), "start_local": hours,
         "published_utc": publications, "price_es": 42.0, "y": -999.0,
     })
-    return {"spot_hourly": spot, "redata_demand": spot.copy()}
+    meteo = spot[["start_utc", "published_utc"]].assign(wind_speed_100m=5.0)
+    return {"spot_hourly": spot, "redata_demand": spot.copy(), "meteo": meteo}
 
 
 @pytest.fixture
 def spy(monkeypatch):
     class Model:
-        name = "lgbm_direct"
+        name = "lgbm_meteo"
         params: ClassVar[dict] = {"n_estimators": 2}
         conformal = True
         seed = 42
         calls: ClassVar[list] = []
+        kwargs: ClassVar[list] = []
+
+        def __init__(self, **kwargs):
+            self.kwargs.append(kwargs)
 
         def check(self, data, cutoff):
             for frame in data.values():
                 assert "y" not in frame
                 assert frame.published_utc.le(cutoff).all()
-                assert not frame.price_es.eq(-12345).any()
+                if "price_es" in frame:
+                    assert not frame.price_es.eq(-12345).any()
             self.calls.append(cutoff)
 
         def fit(self, data, cutoff):
@@ -81,13 +87,14 @@ def test_exact_schema_and_published_prices(data, spy, tmp_path):
         assert saved.run_date.eq(date(2026, 12, 1)).all()
         assert saved.target_date.eq(saved.start_local.dt.date).all()
     assert len(frame) == 456
+    assert spy.kwargs[-1] == {"use_meteo": True, "name": "lgbm_meteo"}
     assert set(frame.model) == {
-        "lgbm_direct", "persistence_last_day", "lag7_weekly", "omie_publicado",
+        "lgbm_meteo", "persistence_last_day", "lag7_weekly", "omie_publicado",
     }
     omie = frame[frame.model.eq("omie_publicado")]
     assert omie.horizon.eq(1).all() and omie.yhat.eq(42).all()
     assert set(frame.loc[frame.model.ne("omie_publicado"), "horizon"]) == set(range(2, 8))
-    assert frame.loc[frame.model.ne("lgbm_direct"), ["yhat_p10", "yhat_p90"]].isna().all().all()
+    assert frame.loc[frame.model.ne("lgbm_meteo"), ["yhat_p10", "yhat_p90"]].isna().all().all()
     assert metadata["omie_d1_published"] is True
 
 
@@ -144,14 +151,20 @@ def test_dst_targets(data, spy, day, expected):
                           pd.Timestamp(day), freq="h", tz="Europe/Madrid")
     spot = pd.DataFrame({"start_utc": hours.tz_convert("UTC"), "start_local": hours,
                          "published_utc": hours.tz_convert("UTC"), "price_es": 42.0})
-    frame, _ = forecast.run_forecast({"spot_hourly": spot}, day)
-    assert len(frame[frame.model.eq("lgbm_direct") & frame.horizon.eq(2)]) == expected
+    meteo = spot[["start_utc", "published_utc"]].assign(wind_speed_100m=5.0)
+    frame, _ = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo}, day)
+    assert len(frame[frame.model.eq("lgbm_meteo") & frame.horizon.eq(2)]) == expected
 
 
 def test_cli(data, spy, tmp_path, monkeypatch):
     from pulso.forecast import __main__ as cli
+    from tests.features.test_meteo import meteo_frame
 
-    monkeypatch.setattr(cli, "read_dataset", lambda path: data["spot_hourly"])
+    meteo = meteo_frame("2026-11-01", "2026-12-10")
+    monkeypatch.setattr(
+        cli, "read_dataset",
+        lambda path: meteo if path == cli.METEO_DIR else data["spot_hourly"],
+    )
     monkeypatch.setattr(cli, "write_forecast",
                         lambda frame, meta: forecast.write_forecast(frame, meta, tmp_path))
     cli.main(["--run-date", "2026-12-01", "--run-time-local", "12:00"])
@@ -161,6 +174,32 @@ def test_cli(data, spy, tmp_path, monkeypatch):
     assert meta["run_date"] == "2026-12-01"
     assert meta["cutoff_utc"] == "2026-12-01T11:00:00+00:00"
     assert not meta["omie_d1_published"]
+    assert meta["main_model"] == "lgbm_meteo" and meta["model_version"].startswith("v2-")
+    assert meta["data_until"]["meteo"]["published_utc"] <= meta["cutoff_utc"]
+
+
+@pytest.mark.parametrize("meteo", [None, "empty", "unpublished"])
+def test_missing_meteo_fails_loudly(data, spy, meteo):
+    if meteo is None:
+        del data["meteo"]
+    elif meteo == "empty":
+        data["meteo"] = data["meteo"].iloc[:0]
+    else:
+        data["meteo"]["published_utc"] = pd.Timestamp("2030-01-01", tz="UTC")
+    with pytest.raises(ValueError, match="lgbm_meteo"):
+        forecast.run_forecast(data, "2026-12-01")
+    assert not spy.calls
+
+
+def test_cli_without_meteo_fails(data, spy, monkeypatch):
+    from pulso.forecast import __main__ as cli
+
+    monkeypatch.setattr(
+        cli, "read_dataset",
+        lambda path: pd.DataFrame() if path == cli.METEO_DIR else data["spot_hourly"],
+    )
+    with pytest.raises(ValueError, match="meteo"):
+        cli.main(["--run-date", "2026-12-01"])
 
 
 def test_future_cutoff(data, spy, tmp_path, monkeypatch):
@@ -193,7 +232,7 @@ def test_old_history_schema(data, spy, tmp_path, monkeypatch):
     history = pd.read_parquet(tmp_path / "forecast_history.parquet")
     assert list(history) == forecast.HISTORY_COLUMNS
     assert history.loc[history.run_date.eq(date(2026, 11, 30)), "params_hash"].isna().all()
-    assert meta["model_version"] == meta["params_hash"][:12]
+    assert meta["model_version"] == "v2-" + meta["params_hash"][:12]
     current = history.loc[history.run_date.eq(date(2026, 12, 1))]
     assert current.params_hash.eq(meta["params_hash"]).all()
 
@@ -227,18 +266,22 @@ def test_failed_write_preserves_files(data, spy, tmp_path, monkeypatch, failure)
 def test_real_lightgbm_smoke(tmp_path, monkeypatch):
     import numpy as np
 
+    from pulso.features import meteo_publication
     from pulso.models.lgbm import LightGBMDirect
+    from tests.features.test_meteo import meteo_frame
     from tests.models.synthetic import spot_frame
 
-    model = LightGBMDirect({"n_estimators": 2, "num_leaves": 3,
-                            "min_child_samples": 5, "train_window_days": 10}, n_jobs=1)
-    monkeypatch.setattr(forecast, "LightGBMDirect", lambda: model)
+    params = {"n_estimators": 2, "num_leaves": 3, "min_child_samples": 5,
+              "train_window_days": 10}
+    monkeypatch.setattr(forecast, "LightGBMDirect",
+                        lambda **kwargs: LightGBMDirect(params, n_jobs=1, **kwargs))
     spot = spot_frame(date(2025, 1, 1), date(2025, 2, 16))
-    frame, meta = forecast.run_forecast({"spot_hourly": spot}, "2025-02-15")
+    meteo = meteo_publication(meteo_frame("2024-12-25", "2025-02-25"))
+    frame, meta = forecast.run_forecast({"spot_hourly": spot, "meteo": meteo}, "2025-02-15")
     forecast.write_forecast(frame, meta, tmp_path)
     assert len(frame) == 456
     assert np.isfinite(frame.yhat).all()
-    pred = frame[frame.model.eq("lgbm_direct")]
+    pred = frame[frame.model.eq("lgbm_meteo")]
     assert pred.yhat_p10.le(pred.yhat).all()
     assert pred.yhat.le(pred.yhat_p90).all()
 

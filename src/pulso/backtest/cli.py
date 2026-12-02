@@ -13,7 +13,15 @@ import pandas as pd
 
 from pulso.backtest.engine import run_backtest
 from pulso.backtest.metrics import metric_table, summary_table
-from pulso.config import DEMAND_DIR, MARKET_TZ, OUTPUTS_DIR, PVPC_DIR, SPOT_HOURLY_DIR
+from pulso.config import (
+    DEMAND_DIR,
+    MARKET_TZ,
+    METEO_DIR,
+    OUTPUTS_DIR,
+    PVPC_DIR,
+    SPOT_HOURLY_DIR,
+)
+from pulso.features import meteo_publication
 from pulso.ingest.storage import read_dataset
 from pulso.models.baselines import Lag7Weekly, PersistenceLastDay
 
@@ -54,8 +62,12 @@ def _git_version() -> str | None:
 def _load_models(names):
     """Import optional model dependencies only when requested."""
     registry = {
-        "lgbm": ("pulso.models.lgbm", "LightGBMDirect"),
-        "lasso_ar": ("pulso.models.lasso_ar", "LassoAR"),
+        "lgbm": ("pulso.models.lgbm", "LightGBMDirect", {}),
+        # Ablación: mismos parámetros congelados que lgbm, más las columnas f_meteo_*.
+        "lgbm_meteo": (
+            "pulso.models.lgbm", "LightGBMDirect", {"use_meteo": True, "name": "lgbm_meteo"},
+        ),
+        "lasso_ar": ("pulso.models.lasso_ar", "LassoAR", {}),
     }
     models = []
     for name in dict.fromkeys(names):
@@ -64,10 +76,10 @@ def _load_models(names):
         elif name == "persistence":
             models.append(PersistenceLastDay())
         else:
-            module, cls = registry[name]
+            module, cls, kwargs = registry[name]
             try:
                 constructor = getattr(import_module(module), cls)
-                models.append(constructor())
+                models.append(constructor(**kwargs))
             except (ImportError, AttributeError) as exc:
                 raise ValueError(f"Modelo {name} no disponible ({module}.{cls}): {exc}") from exc
     return models
@@ -79,7 +91,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--models",
         nargs="+",
-        choices=["lag7", "persistence", "lgbm", "lasso_ar"],
+        choices=["lag7", "persistence", "lgbm", "lgbm_meteo", "lasso_ar"],
         default=["lag7", "persistence"],
     )
     parser.add_argument("--start-date", type=date.fromisoformat)
@@ -97,6 +109,9 @@ def main(argv: list[str] | None = None) -> None:
         "redata_demand": read_dataset(DEMAND_DIR),
         "redata_pvpc": read_dataset(PVPC_DIR),
     }
+    meteo = read_dataset(METEO_DIR)
+    if not meteo.empty:  # opcional: sin descargar, el bundle queda como antes
+        data["meteo"] = meteo_publication(meteo)
     end_date = (
         pd.Timestamp(args.end_date)
         if args.end_date

@@ -8,6 +8,12 @@ cutoff (the mean gives equal weight to each day). Duplicate/revised source hours
 are rejected explicitly. Holiday proxies include Maundy Thursday and Monday
 substitutions of Sunday national holidays; they are not regional calendars;
 bridge means a working Monday/Friday adjoining a Tuesday/Thursday holiday.
+
+Optional weather block (bundle key "meteo", Open-Meteo Previous Runs in long format):
+for a cutoff c the latest usable model init is floor_6h(c - METEO_AVAILABILITY_LAG_H);
+each target hour T takes the smallest lead N in 1..7 with floor_6h(T) - N days <= that
+init (else NaN, typically late D+7 hours). Values are regional means by point role.
+Without "meteo" no f_meteo_* column is produced and the table is unchanged.
 """
 
 from contextlib import contextmanager
@@ -18,7 +24,14 @@ import numpy as np
 import pandas as pd
 from dateutil.easter import easter
 
-from pulso.config import MARKET_TZ
+from pulso.config import (
+    MARKET_TZ,
+    METEO_AVAILABILITY_LAG_H,
+    METEO_MAX_LEAD_DAYS,
+    METEO_POINTS,
+    METEO_START,
+    METEO_VARIABLES,
+)
 from pulso.models.baselines import local_day_hours
 
 
@@ -27,6 +40,15 @@ class _DefaultRunTime(str):
 
 
 _DEFAULT_RUN_TIME = _DefaultRunTime("14:00")
+METEO_PREFIX = "f_meteo_"
+# feature suffix -> (point role in METEO_POINTS, variable)
+_METEO_ROLES = {
+    "wind": ("viento", "wind_speed_100m"),
+    "solar": ("sol", "shortwave_radiation"),
+    "temp": ("temperatura", "temperature_2m"),
+}
+_H6 = pd.Timedelta(hours=6).value
+_DAY = pd.Timedelta(days=1).value
 _run_time_local = ContextVar("feature_run_time_local", default="14:00")
 
 
@@ -147,7 +169,10 @@ def _build(data, runs, horizons, cutoffs):
     if not parts:
         # Preserve feature dtypes/schema even for an empty training interval.
         return _build(
-            {}, [date(2000, 1, 1)], horizons, pd.DatetimeIndex([pd.Timestamp("2000-01-01 13:00Z")])
+            {k: v for k, v in data.items() if k == "meteo"},
+            [date(2000, 1, 1)],
+            horizons,
+            pd.DatetimeIndex([pd.Timestamp("2000-01-01 13:00Z")]),
         ).iloc[:0]
     out = pd.concat(parts, ignore_index=True)
     local = out.start_local
@@ -244,7 +269,97 @@ def _build(data, runs, horizons, cutoffs):
             for lag in (7, 14):
                 values = _lookup(daily, days - pd.Timedelta(days=lag), row_cutoffs, list(range(24)))
                 out[f"f_price_lag{lag}"] = values[np.arange(len(out)), hours]
+    meteo = data.get("meteo")
+    if meteo is not None and not meteo.empty:
+        _add_meteo(out, meteo, row_cutoffs)
     return out.drop(columns="_run")
+
+
+def _meteo_utc(frame):
+    """Validated hourly UTC starts (int64 ns) and integer leads of a meteo frame."""
+    missing = {"start_utc", "point", "lead_days"} - set(frame.columns)
+    if missing:
+        raise ValueError(f"meteo: missing columns {sorted(missing)}")
+    stamps = frame.start_utc
+    if stamps.isna().any() or any(pd.Timestamp(x).tzinfo is None for x in stamps):
+        raise ValueError("meteo.start_utc: timestamps must be timezone aware and non-null")
+    start = pd.to_datetime(frame.start_utc, utc=True).dt.as_unit("ns")
+    if not start.eq(start.dt.floor("h")).all():
+        raise ValueError("meteo: timestamps must be hourly starts")
+    lead = pd.to_numeric(frame.lead_days, errors="raise").to_numpy()
+    if not np.isin(lead, np.arange(1, METEO_MAX_LEAD_DAYS + 1)).all():
+        raise ValueError(f"meteo: lead_days must be integers in 1..{METEO_MAX_LEAD_DAYS}")
+    return start.array.asi8, lead.astype(np.int64)
+
+
+def meteo_init_utc(frame):
+    """Model init time of each row (Series): floor_6h(start_utc) - lead_days."""
+    start, lead = _meteo_utc(frame)
+    return pd.Series(pd.to_datetime(start // _H6 * _H6 - lead * _DAY, utc=True), index=frame.index)
+
+
+def meteo_publication(frame):
+    """Copy with published_utc = model init + availability lag (overwrites any column).
+
+    Lets the backtest engine's ``published_utc <= cutoff`` view apply the same anti-leak
+    rule as the features (which still enforce it themselves).
+    """
+    out = frame.copy()
+    if out.empty:
+        return out
+    out["published_utc"] = meteo_init_utc(out) + pd.Timedelta(hours=METEO_AVAILABILITY_LAG_H)
+    return out
+
+
+def _meteo_table(frame):
+    """Regional means by role, indexed by start (seconds) * 8 + lead."""
+    start, lead = _meteo_utc(frame)
+    rows = pd.DataFrame(
+        {"key": start // 10**9 * 8 + lead, "point": frame.point.to_numpy()}
+    )
+    if rows.duplicated(["key", "point"]).any():
+        raise ValueError("Duplicate meteo rows (start_utc, point, lead_days) are not supported")
+    roles = {name: role for name, (_, _, role) in METEO_POINTS.items()}
+    rows["role"] = rows.point.map(roles)
+    for variable in METEO_VARIABLES:
+        values = pd.Series(frame.get(variable, np.nan), index=frame.index)
+        rows[variable] = pd.to_numeric(values, errors="coerce").to_numpy()
+    table = pd.DataFrame(index=pd.Index(np.unique(rows.key), name="key"))
+    for suffix, (role, variable) in _METEO_ROLES.items():
+        table[suffix] = rows[rows.role.eq(role)].groupby("key")[variable].mean()
+    return table
+
+
+def _add_meteo(out, frame, row_cutoffs):
+    table = _meteo_table(frame)
+    start = out.start_utc.dt.as_unit("ns").array.asi8
+    lag = pd.Timedelta(hours=METEO_AVAILABILITY_LAG_H).value
+    latest = (row_cutoffs.as_unit("ns").asi8 - lag) // _H6 * _H6
+    # Smallest lead N with T - N days <= latest usable init. Conservative on purpose: the
+    # real init is floor_6h(T) - N days (empirical, undocumented), so using T instead of
+    # floor_6h(T) leaves a safety margin if Open-Meteo's run mapping differs slightly.
+    need = np.maximum(-((latest - start) // _DAY), 1)
+    values = np.full((len(out), len(_METEO_ROLES)), np.nan)
+    used = np.full(len(out), np.nan)
+    for lead in range(1, METEO_MAX_LEAD_DAYS + 1):
+        pending = np.flatnonzero(np.isnan(used) & (need <= lead))
+        if not len(pending):
+            continue
+        found = table.reindex(start[pending] // 10**9 * 8 + lead).to_numpy(dtype=float)
+        ok = ~np.isnan(found).all(axis=1)
+        values[pending[ok]] = found[ok]
+        used[pending[ok]] = lead
+    early = (pd.to_datetime(out.target_date) < pd.Timestamp(METEO_START)).to_numpy()
+    values[early], used[early] = np.nan, np.nan
+    for i, suffix in enumerate(_METEO_ROLES):
+        out[f"{METEO_PREFIX}{suffix}"] = values[:, i]
+    groups = out.groupby(["_run", "horizon"])
+    for suffix in ("wind", "solar"):
+        column = f"{METEO_PREFIX}{suffix}"
+        # Daily mean only when every hour of the target local day has a usable forecast.
+        complete = groups[column].transform("count").eq(groups[column].transform("size"))
+        out[f"{column}_day"] = groups[column].transform("mean").where(complete)
+    out[f"{METEO_PREFIX}lead"] = used
 
 
 def build_prediction_features(

@@ -6,7 +6,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from datos import MESES, MODELOS, ORDEN_MODELOS, TZ, fecha_corta, num
+from datos import MESES, MODELO_PRINCIPAL, MODELOS, ORDEN_MODELOS, TZ, fecha_corta, num
 from estilo import Paleta
 
 CONFIG = {"displayModeBar": False, "scrollZoom": False, "responsive": True}
@@ -65,7 +65,7 @@ def proximos_dias(pub: pd.DataFrame, fc: pd.DataFrame, p: Paleta, nominal: int =
     if not fc.empty:
         fig.add_trace(go.Scatter(
             x=fc["start_local"], y=fc["yhat"], mode="lines", name="Pronóstico (P50)",
-            line=dict(color=p.modelos["lgbm_direct"], width=2, shape="hv"),
+            line=dict(color=p.modelos[MODELO_PRINCIPAL], width=2, shape="hv"),
             customdata=np.stack([fc["yhat_p10"], fc["yhat_p90"]], axis=-1),
             text=_etiquetas_hora(fc["start_local"]),
             hovertemplate="%{text}<br><b>%{y:.1f} €/MWh</b> previsto"
@@ -184,7 +184,8 @@ def mae_por_horizonte(res: pd.DataFrame, p: Paleta) -> go.Figure:
     h = res[res["dimension"] == "horizon"].copy()
     h["horizon"] = h["value"].astype(int)
     estilos = {
-        "lgbm_direct": dict(width=3, dash="solid"),
+        "lgbm_meteo": dict(width=3, dash="solid"),
+        "lgbm_direct": dict(width=2, dash="solid"),
         "lasso_ar": dict(width=2, dash="solid"),
         "persistence_last_day": dict(width=2, dash="dash"),
         "lag7_weekly": dict(width=2, dash="dot"),
@@ -198,7 +199,7 @@ def mae_por_horizonte(res: pd.DataFrame, p: Paleta) -> go.Figure:
         fig.add_trace(go.Scatter(
             x=d["horizon"], y=d["mae"], mode="lines+markers", name=corto,
             line=dict(color=p.modelos[m], **estilos[m]),
-            marker=dict(size=8 if m == "lgbm_direct" else 7, color=p.modelos[m],
+            marker=dict(size=8 if m == MODELO_PRINCIPAL else 7, color=p.modelos[m],
                         line=dict(width=2, color=p.fondo)),
             hovertemplate=f"<b>{corto}</b> ({tecnico})<br>D+%{{x}} · MAE %{{y:.1f}} €/MWh<extra></extra>",
         ))  # fmt: skip
@@ -238,7 +239,7 @@ def pronostico_vs_real(df: pd.DataFrame, p: Paleta) -> go.Figure:
     ))  # fmt: skip
     fig.add_trace(go.Scatter(
         x=df["start_local"], y=df["yhat"], mode="lines", name="Pronóstico",
-        line=dict(color=p.modelos["lgbm_direct"], width=1.6),
+        line=dict(color=p.modelos[MODELO_PRINCIPAL], width=1.6),
         hovertemplate="previsto <b>%{y:.1f}</b><extra></extra>",
     ))  # fmt: skip
     fig = _base(fig, p, 320)

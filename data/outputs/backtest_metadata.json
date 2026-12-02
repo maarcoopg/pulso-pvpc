@@ -3,6 +3,7 @@
     "lag7_weekly",
     "persistence_last_day",
     "lgbm_direct",
+    "lgbm_meteo",
     "lasso_ar"
   ],
   "interval": {
@@ -25,6 +26,6 @@
     "last_utc": "2026-11-24T13:00:00+00:00",
     "publication_rule": "published_utc <= cutoff_utc"
   },
-  "run_date_utc": "2026-12-01T10:47:22.611706+00:00",
-  "git_version": "8638c44549559348a3f93aae494d0a0524997815"
+  "run_date_utc": "2026-12-02T00:21:18.468148+00:00",
+  "git_version": "2a4288becce6eaad78873057e2dba2513d5ffc20"
 }

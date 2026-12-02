@@ -21,19 +21,35 @@ Este documento enumera las fuentes de datos que usa el proyecto, cómo se obtien
 - **Publicación:** la demanda no es en tiempo real. Medido el 1-dic-2026, el último día disponible tenía un retraso de unos cinco días. El proyecto considera publicado un día el sexto día posterior a su entrega, a las 00:00 (hora de Madrid), que es una regla conservadora.
 - **Solapamiento:** la ingesta vuelve a pedir los últimos tres días para recoger revisiones.
 
-## 3. Atribuciones
+## 3. Open-Meteo: previsiones meteorológicas históricas
 
-Los datos pertenecen a sus titulares: OMIE y Red Eléctrica de España. Se usan según sus condiciones de uso vigentes, que conviene consultar antes de reutilizar o redistribuir los datos. Este proyecto no está afiliado a OMIE ni a Red Eléctrica de España ni cuenta con su respaldo.
+- **Web:** https://open-meteo.com
+- **API:** Previous Runs, `https://previous-runs-api.open-meteo.com/v1/forecast`. Devuelve, para cada hora, lo que predijo el modelo en cada corrida anterior, según la antelación de la predicción (lead).
+- **Modelo:** ECMWF IFS 0,25° (`ecmwf_ifs025`), fijo. No se usa la opción `best_match`, que puede cambiar de modelo con el tiempo.
+- **Histórico:** disponible desde marzo de 2024 en esta API para este modelo.
+- **Variables:** viento a 100 m (`wind_speed_100m`), radiación solar de onda corta (`shortwave_radiation`) y temperatura a 2 m (`temperature_2m`).
+- **Puntos:** coordenadas representativas, no agregados nacionales.
+
+| Variable | Puntos |
+|---|---|
+| Viento a 100 m | Burgos, Galicia, Zaragoza |
+| Radiación solar | Sevilla, Ciudad Real, Badajoz |
+| Temperatura a 2 m | Madrid, Barcelona |
+
+- **Corrida usada:** solo la corrida de las 00 UTC del día de corte, con un margen de publicación de 8 horas. La regla completa, con los leads utilizados, está en [metodologia.md](metodologia.md#24-meteorología-qué-corrida-se-usa).
+- **Licencia:** los datos de Open-Meteo se publican bajo CC BY 4.0. Atribución usada en la web y en este proyecto: «Weather data by Open-Meteo.com», con enlace a https://open-meteo.com.
+- **Datos de modelo:** los datos del modelo ECMWF son datos abiertos del Centro Europeo de Previsiones Meteorológicas a Plazo Medio (https://www.ecmwf.int). Consultar sus condiciones de uso antes de reutilizarlos.
+
+## 4. Atribuciones
+
+Los datos pertenecen a sus titulares: OMIE, Red Eléctrica de España, Open-Meteo y ECMWF. Se usan según sus condiciones de uso vigentes, que conviene consultar antes de reutilizar o redistribuir los datos. Este proyecto no está afiliado a OMIE, a Red Eléctrica de España ni a Open-Meteo, ni cuenta con su respaldo.
 
 Las peticiones HTTP identifican al proyecto con la cabecera `User-Agent: pulso-pvpc/0.1 (open-data forecasting project)`.
 
-## 4. Aviso sobre el uso de los datos y de los resultados
+## 5. Aviso sobre el uso de los datos y de los resultados
 
 - **No es una factura.** El PVPC que aparece en una factura incluye peajes, cargos, impuestos y una parte ligada a futuros. Este proyecto muestra precios del mercado mayorista (OMIE), no el importe final.
 - **Unidades.** Los precios se expresan en €/MWh. Por ejemplo, 100 €/MWh equivalen a 0,10 €/kWh.
 - **No es asesoramiento.** Los pronósticos son estimaciones estadísticas con errores documentados (ver [metodologia.md](metodologia.md)). No deben usarse como base única para contratar, cambiar de tarifa ni tomar decisiones de consumo o inversión.
-- **Datos históricos y revisiones.** Las fechas de publicación del histórico son estimadas. Los resultados pueden cambiar si OMIE o REE revisan sus datos.
-
-## 5. Fuentes previstas
-
-La hoja de ruta incluye incorporar previsiones meteorológicas. Su fuente no está definida en el código actual y se documentará cuando se incorpore.
+- **Datos históricos y revisiones.** Las fechas de publicación del histórico son estimadas. Los resultados pueden cambiar si OMIE, REE u Open-Meteo revisan sus datos.
+- **Meteorología de previsión.** Las variables meteorológicas son las previsiones que el modelo emitió en su día, no observaciones reales. Se usan tal como estaban disponibles en cada corte.

@@ -31,7 +31,8 @@ CLARO = Paleta(
     rejilla="rgba(23,25,29,0.08)",
     real="#17191d",
     modelos={
-        "lgbm_direct": "#2a78d6",
+        "lgbm_meteo": "#2a78d6",
+        "lgbm_direct": "#8a9cb2",
         "persistence_last_day": "#eb6834",
         "lasso_ar": "#1baf7a",
         "lag7_weekly": "#6250d6",
@@ -52,7 +53,8 @@ OSCURO = Paleta(
     rejilla="rgba(235,232,225,0.09)",
     real="#ebe8e1",
     modelos={
-        "lgbm_direct": "#3987e5",
+        "lgbm_meteo": "#3987e5",
+        "lgbm_direct": "#7d8ea3",
         "persistence_last_day": "#d95926",
         "lasso_ar": "#199e70",
         "lag7_weekly": "#9085e9",
