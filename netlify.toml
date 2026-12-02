@@ -1,0 +1,40 @@
+# Netlify publica site/ tal cual: la web la genera `python -m pulso.site` (y se commitea).
+[build]
+  publish = "site"
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+# La página y los datos cambian cada día: siempre revalidar.
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/data/*"
+  [headers.values]
+    Cache-Control = "public, max-age=300, must-revalidate"
+
+# El backtest solo cambia al recalcularlo.
+[[headers]]
+  for = "/data/backtest/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+# CSS/JS/imágenes sin hash en el nombre: un día de caché como máximo.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600, stale-while-revalidate=86400"
