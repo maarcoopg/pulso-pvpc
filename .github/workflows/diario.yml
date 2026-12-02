@@ -1,0 +1,97 @@
+name: Pronóstico diario
+
+# Cada día, después del corte de las 14:00 (hora peninsular): descarga datos, calcula el
+# pronóstico D+2..D+7 con el PVPC estimado, regenera la web estática y lo sube a main.
+# Netlify despliega solo al recibir el push.
+#
+# Horas en UTC (GitHub no admite zona horaria): 13:20 UTC = 14:20 en invierno / 15:20 en
+# verano, siempre después del corte. La segunda ejecución es de respaldo por si GitHub
+# retrasa o se salta la primera; si el pronóstico de hoy ya está guardado, no hace nada.
+# OMIE no se reintenta: si a esta hora no ha publicado D+1, el pronóstico se hace sin él,
+# igual que en el backtest (lo publicado después del corte no se puede usar).
+on:
+  schedule:
+    - cron: "20 13 * * *"
+    - cron: "50 14 * * *"
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "Rehacer aunque el pronóstico de hoy ya exista"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pronostico-diario
+  cancel-in-progress: false
+
+jobs:
+  pronostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PULSO_SITE_URL: https://pulso-pvpc.netlify.app
+      TZ: Europe/Madrid
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: ¿Ya está el pronóstico de hoy?
+        id: hecho
+        run: |
+          hoy=$(date +%F)
+          guardado=$(python3 -c "import json; print(json.load(open('data/outputs/forecast_latest.json'))['run_date'])" 2>/dev/null || echo ninguno)
+          echo "Hoy $hoy · guardado $guardado"
+          if [ "$guardado" = "$hoy" ] && [ "${{ inputs.forzar }}" != "true" ]; then
+            echo "saltar=1" >> "$GITHUB_OUTPUT"
+            echo "El pronóstico de hoy ya está guardado: no se repite."
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.hecho.outputs.saltar != '1'
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Instalar
+        if: steps.hecho.outputs.saltar != '1'
+        run: python -m pip install -e . plotly -c .github/constraints-diario.txt
+
+      - name: Descargar datos (OMIE, REData, Open-Meteo)
+        if: steps.hecho.outputs.saltar != '1'
+        # Un fallo parcial (p. ej. Open-Meteo caído) no detiene el pronóstico: se avisa y
+        # el pronóstico usa lo que haya visible al corte, como en el backtest.
+        run: python -m pulso.ingest || echo "::warning::La descarga terminó con errores; se sigue con los datos disponibles."
+
+      - name: Pronóstico
+        if: steps.hecho.outputs.saltar != '1'
+        run: python -m pulso.forecast
+
+      - name: Comprobar el pronóstico
+        if: steps.hecho.outputs.saltar != '1'
+        run: python .github/comprobar_pronostico.py
+
+      - name: Regenerar la web
+        if: steps.hecho.outputs.saltar != '1'
+        run: python -m pulso.site
+
+      - name: Subir a main
+        if: steps.hecho.outputs.saltar != '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data site
+          if git diff --cached --quiet; then
+            echo "Sin cambios."
+            exit 0
+          fi
+          git commit -m "Datos: pronóstico diario $(date +%F)"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 15
+          done
+          echo "::error::No se pudo subir a main."
+          exit 1
