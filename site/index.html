@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulso PVPC · pronóstico del precio de la electricidad</title>
+<meta name="description" content="Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista, con las horas más baratas de cada día y una calculadora de ahorro, validado con un backtest de un año sin información futura.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:site_name" content="Pulso PVPC">
+<meta property="og:title" content="Pulso PVPC · pronóstico del precio de la electricidad">
+<meta property="og:description" content="Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista, con las horas más baratas de cada día y una calculadora de ahorro, validado con un backtest de un año sin información futura.">
+<meta property="og:image" content="assets/og.png">
+<meta property="og:image:alt" content="Portada de Pulso PVPC con la cifra de mejora y el gráfico de próximos días">
+
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="stylesheet" href="assets/pulso.css">
+<link rel="preload" as="fetch" href="data/forecast.json" crossorigin>
+</head>
+<body>
+<a class="p-saltar" href="#contenido">Saltar al contenido</a>
+<main id="contenido" class="p-pagina">
+
+<section class="p-hero" aria-label="Resumen">
+  <p class="p-marca"><span class="dot" aria-hidden="true"></span>Pulso PVPC</p>
+  <h1 class="p-h1"><span class="p-cifra">17,6<small>%</small></span>
+  <span class="p-titular">menos error que la <em>referencia de persistencia</em>: repetir el último día de precios publicado, el benchmark más difícil de batir a corto plazo.</span></h1>
+  <p class="p-lead">Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista,
+  con las horas más baratas de cada día, validado con un backtest de un año sin información
+  futura.</p>
+  <svg class="p-pulso" viewBox="0 0 600 56" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M0.0,24.5 L4.2,27.6 L8.4,29.5 L12.6,29.5 L16.8,29.9 L21.0,29.5 L25.2,26.7 L29.4,17.2 L33.6,13.5 L37.8,24.2 L42.0,29.4 L46.2,31.3 L50.3,32.4 L54.5,34.0 L58.7,31.6 L62.9,28.9 L67.1,26.4 L71.3,19.2 L75.5,13.5 L79.7,11.1 L83.9,4.0 L88.1,12.9 L92.3,19.7 L96.5,22.4 L100.7,24.1 L104.9,26.7 L109.1,27.3 L113.3,28.8 L117.5,29.9 L121.7,28.4 L125.9,27.8 L130.1,20.8 L134.3,13.9 L138.5,27.2 L142.7,32.5 L146.9,35.7 L151.0,36.6 L155.2,37.2 L159.4,36.1 L163.6,33.2 L167.8,27.3 L172.0,20.5 L176.2,14.5 L180.4,13.7 L184.6,9.9 L188.8,16.9 L193.0,23.4 L197.2,28.8 L201.4,37.7 L205.6,41.0 L209.8,43.0 L214.0,43.3 L218.2,43.9 L222.4,43.3 L226.6,41.3 L230.8,33.6 L235.0,29.8 L239.2,44.9 L243.4,46.9 L247.6,51.3 L251.7,52.0 L255.9,51.8 L260.1,51.4 L264.3,46.8 L268.5,40.3 L272.7,25.9 L276.9,23.3 L281.1,20.8 L285.3,19.0 L289.5,22.7 L293.7,27.0 L297.9,32.2 L302.1,24.9 L306.3,25.6 L310.5,27.9 L314.7,27.9 L318.9,28.6 L323.1,27.9 L327.3,23.8 L331.5,19.4 L335.7,15.2 L339.9,23.8 L344.1,26.7 L348.3,31.7 L352.4,31.7 L356.6,31.5 L360.8,31.1 L365.0,28.3 L369.2,24.3 L373.4,20.1 L377.6,15.2 L381.8,13.4 L386.0,13.4 L390.2,15.2 L394.4,20.0 L398.6,24.0 L402.8,22.3 L407.0,23.8 L411.2,25.5 L415.4,26.9 L419.6,28.5 L423.8,26.6 L428.0,23.6 L432.2,18.9 L436.4,17.3 L440.6,23.8 L444.8,26.7 L449.0,29.4 L453.1,29.7 L457.3,29.9 L461.5,29.9 L465.7,26.3 L469.9,24.3 L474.1,19.8 L478.3,17.4 L482.5,17.3 L486.7,17.3 L490.9,17.3 L495.1,20.4 L499.3,23.1 L503.5,24.9 L507.7,31.0 L511.9,32.0 L516.1,35.3 L520.3,36.0 L524.5,35.1 L528.7,31.3 L532.9,19.6 L537.1,19.1 L541.3,27.0 L545.5,36.0 L549.7,38.2 L553.8,38.2 L558.0,38.7 L562.2,38.2 L566.4,36.9 L570.6,28.6 L574.8,22.8 L579.0,19.0 L583.2,18.3 L587.4,18.3 L591.6,18.3 L595.8,20.8 L600.0,24.1"/></svg>
+  <div class="p-stats"><div class="p-stat"><b>25,4</b><span>€/MWh de error medio (D+2…D+7)</span></div><div class="p-stat"><b>30,8</b><span>€/MWh la referencia de persistencia</span></div><div class="p-stat"><b>52.560</b><span>horas pronosticadas en 365 días de test</span></div></div>
+  <p class="p-meta">Actualizado 2 de diciembre de 2026 · corte 14:00 (hora peninsular)</p>
+  <p class="p-meta">Versión 2 · incorpora la previsión de viento, radiación solar y temperatura
+  (ECMWF vía Open-Meteo) tal como estaba disponible el día del pronóstico. El último día (D+7)
+  queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
+</section>
+
+
+<section class="p-sec" id="proximos" aria-labelledby="proximos-t">
+  <header class="p-sec-cab"><p class="p-kicker">01 · Próximos días</p><h2 id="proximos-t">Pronóstico a 2–7 días, con su incertidumbre.</h2><p class="p-lead">Pronóstico del precio para los próximos días, con la franja donde debería caer 8 de cada 10 veces. A las 14:00 del mié 2 dic OMIE aún no había publicado completo el precio de mañana (jue 3 dic), así que hoy no se muestra.</p></header>
+  <div class="p-graf" data-fig="data/figs/proximos.json" role="img" aria-label="Precio publicado de mañana y pronóstico horario a 2–7 días con su franja" style="min-height:290px"></div>
+  <p class="p-kicker p-sub">Las 3 horas más baratas de cada día</p><ul class="p-dias"><li class="p-dia"><div class="d">vie 4 dic<i>estimado D+2</i></div><div class="p-chips"><span class="p-chip est">12h</span><span class="p-chip est">13h</span><span class="p-chip est">14h</span></div><div class="m">226<span>media · esas horas 123–244</span></div></li><li class="p-dia"><div class="d">sáb 5 dic<i>estimado D+3</i></div><div class="p-chips"><span class="p-chip est">12h</span><span class="p-chip est">13h</span><span class="p-chip est">14h</span></div><div class="m">219<span>media · esas horas 108–249</span></div></li><li class="p-dia"><div class="d">dom 6 dic<i>estimado D+4</i></div><div class="p-chips"><span class="p-chip est">12h</span><span class="p-chip est">13h</span><span class="p-chip est">14h</span></div><div class="m">181<span>media · esas horas 43–235</span></div></li><li class="p-dia"><div class="d">lun 7 dic<i>estimado D+5</i></div><div class="p-chips"><span class="p-chip est">11h</span><span class="p-chip est">12h</span><span class="p-chip est">13h</span></div><div class="m">225<span>media · esas horas 103–289</span></div></li><li class="p-dia"><div class="d">mar 8 dic<i>estimado D+6</i></div><div class="p-chips"><span class="p-chip est">12h</span><span class="p-chip est">13h</span><span class="p-chip est">14h</span></div><div class="m">226<span>media · esas horas 86–290</span></div></li><li class="p-dia"><div class="d">mié 9 dic<i>estimado D+7</i></div><div class="p-chips"><span class="p-chip est">11h</span><span class="p-chip est">12h</span><span class="p-chip est">13h</span></div><div class="m">210<span>media · esas horas 61–294</span></div></li></ul><p class="p-nota">En los días pronosticados (borde discontinuo) el orden es una estimación: la franja del 80 % mide de mediana 188 €/MWh de ancho, así que horas con precios parecidos pueden cambiar de puesto. A la derecha, la media del día y la franja media de esas 3 horas.</p>
+</section>
+
+<section class="p-sec" id="calculadora" aria-labelledby="calculadora-t">
+  <header class="p-sec-cab"><p class="p-kicker">02 · Calculadora de ahorro</p><h2 id="calculadora-t">Cuándo poner un consumo grande y cuánto se ahorra.</h2><p class="p-lead">Elige un aparato (o tu propio consumo), cuántas horas seguidas necesita y el día. La calculadora busca el bloque de horas más barato y lo compara con el precio medio del día y con el peor bloque.</p></header>
+  
+<div id="calc" class="p-calc" data-forecast="data/forecast.json">
+  <div class="p-campos">
+    <label class="p-campo p-campo-ancho"><span>Consumo</span>
+      <select id="calc-preset" name="preset"><option value="coche" data-kwh="40" data-hours="6" selected>Coche eléctrico</option><option value="lavadora" data-kwh="1" data-hours="2">Lavadora</option><option value="lavavajillas" data-kwh="1.2" data-hours="2">Lavavajillas</option><option value="bomba" data-kwh="3" data-hours="3">Bomba de calor / ACS</option><option value="personalizado" data-kwh="5" data-hours="3">Personalizado</option></select></label>
+    <label class="p-campo"><span>Energía (kWh)</span>
+      <input id="calc-kwh" name="kwh" type="number" inputmode="decimal" min="0.1" max="200"
+        step="0.1" value="40"></label>
+    <label class="p-campo"><span>Horas seguidas</span>
+      <input id="calc-horas" name="horas" type="number" inputmode="numeric" min="1" max="12"
+        step="1" value="6"></label>
+  </div>
+  <div class="p-campo"><span id="calc-dias-l">Día</span>
+    <div id="calc-dias" class="p-segs" role="group" aria-labelledby="calc-dias-l"><button type="button" class="p-seg" data-dia="todos" aria-pressed="true">Todos</button><button type="button" class="p-seg" data-dia="2026-12-04" aria-pressed="false">vie 4 dic</button><button type="button" class="p-seg" data-dia="2026-12-05" aria-pressed="false">sáb 5 dic</button><button type="button" class="p-seg" data-dia="2026-12-06" aria-pressed="false">dom 6 dic</button><button type="button" class="p-seg" data-dia="2026-12-07" aria-pressed="false">lun 7 dic</button><button type="button" class="p-seg" data-dia="2026-12-08" aria-pressed="false">mar 8 dic</button><button type="button" class="p-seg" data-dia="2026-12-09" aria-pressed="false">mié 9 dic</button></div>
+  </div>
+  <div id="calc-aviso" class="p-aviso" hidden><b>Sin PVPC estimado.</b> En los días marcados
+    como «mayorista» los bloques se ordenan por el precio de OMIE, sin peajes, cargos ni impuestos.
+    Los peajes del PVPC cambian según el periodo (punta, llano y valle), así que para el
+    consumidor el bloque más barato puede ser otro, y el coste real en la factura será mayor.</div>
+  <div id="calc-resultado" class="p-calc-res" aria-live="polite">
+    <noscript><p class="p-nota">La calculadora necesita JavaScript.</p></noscript>
+  </div>
+  <p id="calc-nota" class="p-nota">Coste = kWh &times; precio medio del bloque (€/MWh) / 1000, con impuesto eléctrico (5,11 %) e IVA (21 %). Es solo el término de energía: no incluye potencia ni alquiler del contador. El consumo se reparte por igual entre las
+  horas del bloque. El bloque se busca dentro del día elegido, de 00:00 a 24:00, sin pasar a la
+  madrugada siguiente; los días de cambio de hora cuentan sus 23 o 25 horas reales. La franja sale
+  de los percentiles 10 y 90 de cada hora y es orientativa.
+  <span id="calc-precision">Precisión: la estimación del PVPC se equivoca de media 22 €/MWh a 2 días vista (2,2 céntimos por kWh) y 28 €/MWh a 7 días (validación del 25 de noviembre de 2025 al 24 de noviembre de 2026).</span></p>
+</div>
+</section>
+
+<section class="p-sec" id="mapa" aria-labelledby="mapa-t">
+  <header class="p-sec-cab"><p class="p-kicker">03 · Mapa de la semana</p><h2 id="mapa-t">Horas baratas y caras de la semana.</h2><p class="p-lead">Cada casilla es una hora. El color compara con el resto de la semana: un tercio de las horas es barato, otro medio y otro caro. El punto marca las 3 horas más baratas de cada día.</p></header>
+  <div class="p-leyenda"><span><i class="barato"></i>Barato</span><span><i class="medio"></i>Medio</span>
+    <span><i class="caro"></i>Caro</span><span><i class="marca"></i>3 más baratas del día</span></div>
+  
+  <div class="p-graf" data-fig="data/figs/mapa.json" role="img" aria-label="Mapa de calor de precios por hora y día de la semana" style="min-height:520px"></div>
+</section>
+
+<section class="p-sec" id="precision" aria-labelledby="precision-t">
+  <header class="p-sec-cab"><p class="p-kicker">04 · Precisión</p><h2 id="precision-t">Comparación con dos referencias y un modelo académico.</h2></header>
+  <div class="p-rivales">
+    <div class="p-rival"><b>Referencia semanal</b>Repite el mismo día de la semana anterior.
+      <br><code>lag-7</code></div>
+    <div class="p-rival"><b>Referencia de persistencia</b>Repite el último día de precios ya
+      publicado.<br><code>persistencia</code></div>
+  </div>
+  <p class="p-lead">Un modelo solo aporta valor si mejora a estas referencias. Se compara además con
+  un <b>LASSO autorregresivo (inspirado en LEAR)</b>, referencia académica del sector, y con el
+  <b>LightGBM de Pulso</b>, entrenado por horizonte, en sus dos versiones: con previsión
+  meteorológica (v2, la actual) y sin ella (v1). Cuanto más baja la línea, menor error.</p>
+  <div class="p-graf" data-fig="data/figs/precision.json" role="img" aria-label="Error medio por antelación de Pulso y de las referencias" style="min-height:330px"></div><p class="p-kicker p-sub">Mejora sobre la referencia de persistencia (skill)</p><div class="p-skill"><div><b>+15%</b><span>D+2</span></div><div><b>+22%</b><span>D+3</span></div><div><b>+18%</b><span>D+4</span></div><div><b>+20%</b><span>D+5</span></div><div><b>+20%</b><span>D+6</span></div><div><b>+10%</b><span>D+7</span></div></div><p class="p-nota">Skill = 1 − error de Pulso / error de la referencia de persistencia. 0 % equivale a empatar. Error medido como MAE horario en €/MWh.</p>
+</section>
+
+<section class="p-sec" id="backtest" aria-labelledby="backtest-t">
+  <header class="p-sec-cab"><p class="p-kicker">05 · Pronóstico frente a realidad</p><h2 id="backtest-t">Backtest de un año, hora a hora.</h2><p class="p-lead">Cada día de test, el modelo solo vio lo publicado antes de las 14:00 y predijo los días siguientes. Elige con cuántos días de antelación y qué mes ver.</p></header>
+  
+<div id="bt" class="p-bt" data-h="2">
+  <div class="p-campo"><span id="bt-h-l">Antelación</span>
+    <div id="bt-h" class="p-segs" role="group" aria-labelledby="bt-h-l"><button type="button" class="p-seg" data-h="2" aria-pressed="true">D+2</button><button type="button" class="p-seg" data-h="3" aria-pressed="false">D+3</button><button type="button" class="p-seg" data-h="4" aria-pressed="false">D+4</button><button type="button" class="p-seg" data-h="5" aria-pressed="false">D+5</button><button type="button" class="p-seg" data-h="6" aria-pressed="false">D+6</button><button type="button" class="p-seg" data-h="7" aria-pressed="false">D+7</button></div></div>
+  <label class="p-campo"><span>Mes · <output id="bt-mes-txt">nov 2026</output></span>
+    <input id="bt-mes" type="range" min="0" max="11" step="1" value="11"
+      aria-valuetext="nov 2026"></label>
+  <div class="p-graf" data-fig="data/figs/backtest.json" role="img" aria-label="Pronóstico frente a precio real, hora a hora, en el mes elegido" style="min-height:320px"></div>
+  <div class="p-stats">
+    <div class="p-stat"><b id="bt-cov-h">76%</b><span>dentro de la franja,
+      <span id="bt-cov-h-l">D+2</span> todo el año</span></div>
+    <div class="p-stat"><b id="bt-cov-m">66%</b><span>dentro de la franja en
+      <span id="bt-cov-m-l">nov 2026</span></span></div>
+    <div class="p-stat"><b id="bt-mae">45,6</b><span>€/MWh de error medio ese mes</span></div>
+  </div>
+  <script type="application/json" id="bt-index">{"meses":[{"id":"2025-12","label":"dic 2025"},{"id":"2026-01","label":"ene 2026"},{"id":"2026-02","label":"feb 2026"},{"id":"2026-03","label":"mar 2026"},{"id":"2026-04","label":"abr 2026"},{"id":"2026-05","label":"may 2026"},{"id":"2026-06","label":"jun 2026"},{"id":"2026-07","label":"jul 2026"},{"id":"2026-08","label":"ago 2026"},{"id":"2026-09","label":"sep 2026"},{"id":"2026-10","label":"oct 2026"},{"id":"2026-11","label":"nov 2026"}],"stats":{"2":{"cov_h":"76","2025-12":{"cov":"85","mae":"13,4"},"2026-01":{"cov":"72","mae":"17,1"},"2026-02":{"cov":"74","mae":"10,7"},"2026-03":{"cov":"67","mae":"20,0"},"2026-04":{"cov":"88","mae":"12,6"},"2026-05":{"cov":"77","mae":"12,6"},"2026-06":{"cov":"79","mae":"12,7"},"2026-07":{"cov":"74","mae":"16,7"},"2026-08":{"cov":"86","mae":"16,8"},"2026-09":{"cov":"80","mae":"23,8"},"2026-10":{"cov":"66","mae":"32,8"},"2026-11":{"cov":"66","mae":"45,6"}},"3":{"cov_h":"77","2025-12":{"cov":"88","mae":"14,1"},"2026-01":{"cov":"65","mae":"23,6"},"2026-02":{"cov":"85","mae":"12,4"},"2026-03":{"cov":"64","mae":"27,8"},"2026-04":{"cov":"93","mae":"14,3"},"2026-05":{"cov":"77","mae":"14,9"},"2026-06":{"cov":"79","mae":"13,8"},"2026-07":{"cov":"65","mae":"22,6"},"2026-08":{"cov":"88","mae":"19,5"},"2026-09":{"cov":"85","mae":"24,3"},"2026-10":{"cov":"65","mae":"36,2"},"2026-11":{"cov":"64","mae":"49,0"}},"4":{"cov_h":"74","2025-12":{"cov":"88","mae":"17,1"},"2026-01":{"cov":"60","mae":"27,5"},"2026-02":{"cov":"68","mae":"14,3"},"2026-03":{"cov":"63","mae":"33,3"},"2026-04":{"cov":"93","mae":"15,6"},"2026-05":{"cov":"77","mae":"15,3"},"2026-06":{"cov":"69","mae":"15,3"},"2026-07":{"cov":"64","mae":"25,8"},"2026-08":{"cov":"92","mae":"20,3"},"2026-09":{"cov":"84","mae":"25,5"},"2026-10":{"cov":"61","mae":"41,2"},"2026-11":{"cov":"66","mae":"52,7"}},"5":{"cov_h":"73","2025-12":{"cov":"93","mae":"16,6"},"2026-01":{"cov":"53","mae":"30,7"},"2026-02":{"cov":"56","mae":"16,1"},"2026-03":{"cov":"67","mae":"33,6"},"2026-04":{"cov":"92","mae":"16,3"},"2026-05":{"cov":"80","mae":"16,0"},"2026-06":{"cov":"72","mae":"18,0"},"2026-07":{"cov":"59","mae":"26,7"},"2026-08":{"cov":"92","mae":"19,8"},"2026-09":{"cov":"84","mae":"27,8"},"2026-10":{"cov":"60","mae":"41,3"},"2026-11":{"cov":"62","mae":"56,7"}},"6":{"cov_h":"72","2025-12":{"cov":"91","mae":"16,7"},"2026-01":{"cov":"54","mae":"31,7"},"2026-02":{"cov":"48","mae":"17,7"},"2026-03":{"cov":"74","mae":"33,3"},"2026-04":{"cov":"96","mae":"15,9"},"2026-05":{"cov":"80","mae":"16,2"},"2026-06":{"cov":"65","mae":"19,8"},"2026-07":{"cov":"59","mae":"28,8"},"2026-08":{"cov":"93","mae":"21,5"},"2026-09":{"cov":"85","mae":"29,1"},"2026-10":{"cov":"63","mae":"40,3"},"2026-11":{"cov":"55","mae":"61,7"}},"7":{"cov_h":"71","2025-12":{"cov":"92","mae":"19,1"},"2026-01":{"cov":"53","mae":"35,9"},"2026-02":{"cov":"46","mae":"22,5"},"2026-03":{"cov":"72","mae":"39,2"},"2026-04":{"cov":"95","mae":"16,3"},"2026-05":{"cov":"86","mae":"16,1"},"2026-06":{"cov":"65","mae":"20,2"},"2026-07":{"cov":"57","mae":"32,9"},"2026-08":{"cov":"94","mae":"23,2"},"2026-09":{"cov":"79","mae":"30,8"},"2026-10":{"cov":"63","mae":"45,8"},"2026-11":{"cov":"52","mae":"66,6"}}}}</script>
+</div>
+  <p class="p-nota">La franja aspira al 80 %. En el periodo de test cubre entre un 71,2 % y un 76,6 % según la antelación: el precio se movió más de lo que el modelo esperaba, y en ene 2026 se quedó en un 59 %. Se documenta como limitación conocida; recalibrar la banda es el siguiente paso.</p>
+</section>
+
+<section class="p-sec" id="metodologia" aria-labelledby="metodologia-t">
+  <header class="p-sec-cab"><p class="p-kicker">06 · Metodología y límites</p><h2 id="metodologia-t">Método, alcance y limitaciones.</h2></header>
+  <ul class="p-lista">
+    <li><b>Backtest walk-forward «as-of»</b> del 25 de noviembre de 2025 al 24 de noviembre de 2026: cada día se reconstruye solo con los
+    datos que estaban publicados a las 14:00, se reentrena cada 28 días y los hiperparámetros se
+    fijaron antes del año de test, sin mirarlo.</li>
+    <li><b>Qué predice:</b> el precio horario del mercado diario español (OMIE, €/MWh) de D+2 a
+    D+7. D+1 no se predice: se muestra el precio publicado por OMIE cuando ya está completo a la
+    hora del corte.</li>
+    <li><b>Meteorología sin trampa.</b> Viento, sol y temperatura entran como la previsión que
+    existía al corte (corridas anteriores de ECMWF), nunca como lo que pasó después. A D+7 esa
+    previsión aún no está publicada, así que ese día depende casi solo del histórico de precios.</li>
+    <li><b>No es una factura ni una recomendación.</b> El PVPC añade peajes, cargos, impuestos y una
+    parte ligada a futuros. Las gráficas muestran el precio mayorista; la calculadora usa un PVPC
+    estimado a partir de él y solo el término de energía (sin potencia, alquiler de contador ni
+    bono social). 100 €/MWh = 0,10 €/kWh.</li>
+  </ul>
+  <p class="p-kicker p-sub">Fuentes</p>
+  <ul class="p-lista">
+    <li>Precios del mercado diario: <a href="https://www.omie.es" target="_blank" rel="noopener">OMIE</a>
+    (Operador del Mercado Ibérico de Energía).</li>
+    <li>Previsión meteorológica: <a href="https://open-meteo.com" target="_blank"
+    rel="noopener">Open-Meteo</a> (modelo ECMWF IFS, archivo de corridas anteriores).</li>
+    <li>Demanda y PVPC: <a href="https://www.ree.es/es/datos/apidatos" target="_blank"
+    rel="noopener">REData, Red Eléctrica de España</a>.</li>
+    <li>Los datos pertenecen a sus titulares y se usan según sus condiciones de uso; este
+    proyecto no está afiliado a ninguno de ellos.</li>
+  </ul>
+</section>
+
+<footer class="p-firma">Hecho por Marco Padilla Gómez · <a href="https://www.linkedin.com/in/marco-padilla-gomez/" target="_blank"
+rel="noopener">LinkedIn</a> · Python, LightGBM, Plotly</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@4.1.1/plotly-cartesian.min.js" integrity="sha384-zc4SwKObGL/W0M3RUI09UPWjlgIZHfbwMgcZO6713mRh78tfUmIQKhzCyE2LIiUg" crossorigin="anonymous" defer></script>
+<script defer src="assets/ahorro.js"></script>
+<script>
+(function () {
+  var TEMA = {"#111317":"#f6f4ee","#ebe8e1":"#17191d","#b9b6ae":"#4d4f55","#8c8a85":"#7b7d83","rgba(235,232,225,0.09)":"rgba(23,25,29,0.08)","#3987e5":"#2a78d6","#7d8ea3":"#8a9cb2","#d95926":"#eb6834","#199e70":"#1baf7a","#9085e9":"#6250d6","rgba(57,135,229,0.24)":"rgba(42,120,214,0.16)","#2f7d43":"#9fd8a9","#c98a12":"#efb446","#e0625e":"#b8312f","rgba(140,138,133,0.24)":"rgba(123,125,131,0.22)"}, CONF = {displayModeBar: false, scrollZoom: false, responsive: true};
+  var claro = window.matchMedia('(prefers-color-scheme: light)');
+  var cache = {};
+  function tematiza(fig) {
+    var s = JSON.stringify(fig);
+    if (claro.matches) for (var k in TEMA) s = s.split(k).join(TEMA[k]);
+    return JSON.parse(s);
+  }
+  function json(url) {
+    if (!cache[url]) cache[url] = fetch(url).then(function (r) {
+      if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); });
+    return cache[url];
+  }
+  function pinta(el) {
+    if (!window.Plotly) { el.dataset.pendiente = '1'; return; }
+    Promise.all([json(el.dataset.fig), el._bt || null]).then(function (r) {
+      var fig = r[0];
+      if (r[1]) { fig = JSON.parse(JSON.stringify(fig)); aplicaBt(fig, r[1]); }
+      var f = tematiza(fig);
+      el.style.minHeight = '';
+      return Plotly.react(el, f.data, f.layout, CONF);
+    }).then(function () { el.dataset.listo = '1'; })
+      .catch(function () { el.innerHTML = '<p class="p-nota">No se pudo cargar el gráfico.</p>'; });
+  }
+  var graficos = [].slice.call(document.querySelectorAll('[data-fig]'));
+  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); e.target.dataset.ver = '1'; pinta(e.target); } });
+  }, {rootMargin: '300px 0px'}) : null;
+  function arranca() {
+    graficos.forEach(function (el) { if (io) io.observe(el); else { el.dataset.ver = '1'; pinta(el); } });
+  }
+  window.addEventListener('load', function () {
+    graficos.forEach(function (el) { if (el.dataset.pendiente) { delete el.dataset.pendiente; pinta(el); } });
+  });
+  var retema = function () { graficos.forEach(function (el) { if (el.dataset.ver) pinta(el); }); };
+  if (claro.addEventListener) claro.addEventListener('change', retema); else if (claro.addListener) claro.addListener(retema);
+
+  // --- Explorador del backtest (05) ---
+  var bt = document.getElementById('bt');
+  var fmt = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit',
+    day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  function local(ms) {
+    var p = {}; fmt.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day + ' ' + p.hour + ':' + p.minute;
+  }
+  function aplicaBt(fig, d) {
+    var x = d.y.map(function (_, i) { return local(d.t0 + 3600000 * (d.dt ? d.dt[i] : i)); });
+    var ys = [d.p90, d.p10, d.y, d.yhat];
+    for (var i = 0; i < 4; i++) { fig.data[i].x = x; fig.data[i].y = ys[i]; }
+    fig.layout.xaxis.tickvals = d.ticks[0]; fig.layout.xaxis.ticktext = d.ticks[1];
+  }
+  if (bt) {
+    var idx = JSON.parse(document.getElementById('bt-index').textContent);
+    var graf = bt.querySelector('[data-fig]'), mes = document.getElementById('bt-mes');
+    var botones = [].slice.call(bt.querySelectorAll('[data-h]')).filter(function (b) { return b.tagName === 'BUTTON'; });
+    var txt = function (id, v) { document.getElementById(id).textContent = v; };
+    function actualiza() {
+      var h = bt.dataset.h, m = idx.meses[+mes.value], st = idx.stats[h], sm = st[m.id] || {cov: '—', mae: '—'};
+      botones.forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.h === h ? 'true' : 'false'); });
+      txt('bt-mes-txt', m.label); mes.setAttribute('aria-valuetext', m.label);
+      txt('bt-cov-h', st.cov_h + '%'); txt('bt-cov-h-l', 'D+' + h);
+      txt('bt-cov-m', sm.cov + '%'); txt('bt-cov-m-l', m.label); txt('bt-mae', sm.mae);
+      if (!graf) return;
+      var p = json('data/backtest/h' + h + '-' + m.id + '.json');
+      graf._bt = p;
+      p.then(function () { if (graf._bt === p && graf.dataset.listo) pinta(graf); });
+    }
+    actualiza();
+    botones.forEach(function (b) { b.addEventListener('click', function () { bt.dataset.h = b.dataset.h; actualiza(); }); });
+    mes.addEventListener('input', actualiza);
+  }
+  arranca();
+})();
+</script>
+</body>
+</html>

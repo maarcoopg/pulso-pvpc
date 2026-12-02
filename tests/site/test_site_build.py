@@ -1,0 +1,182 @@
+"""Web estática (python -m pulso.site): build con datos reales y sintéticos, contrato y DST."""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from pulso.site import build, datos, figuras
+
+RAIZ = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(RAIZ / "app"))
+
+import ahorro  # noqa: E402
+from ejemplo import forecast_de_ejemplo  # noqa: E402
+
+CLAVES = {"run_date", "cutoff_utc", "generated_utc", "days", "pvpc_accuracy", "taxes", "presets"}
+CLAVES_DIA = {"date", "label", "kind", "horizon", "hours"}
+CLAVES_HORA = {"start_utc", "label", "spot", "spot_p10", "spot_p90", "pvpc", "pvpc_p10",
+               "pvpc_p90", "period"}  # fmt: skip
+IDS_CALC = ("calc", "calc-preset", "calc-kwh", "calc-horas", "calc-dias", "calc-aviso",
+            "calc-resultado", "calc-nota", "calc-precision")  # fmt: skip
+
+
+def _salidas_sinteticas(carpeta: Path, run_date: date, pvpc: bool = False) -> Path:
+    """data/outputs mínimo: pronóstico de ejemplo + backtest de 2 meses y 2 horizontes."""
+    carpeta.mkdir(parents=True, exist_ok=True)
+    df, meta = forecast_de_ejemplo(run_date)
+    if pvpc:
+        df["pvpc_eur_mwh"] = df["yhat"] * 0.9 + 60
+        df["pvpc_p10"] = df["yhat_p10"] * 0.9 + 60
+        df["pvpc_p90"] = df["yhat_p90"] * 0.9 + 60
+    df.to_parquet(carpeta / "forecast_latest.parquet")
+    (carpeta / "forecast_latest.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    utc = pd.date_range("2026-02-01", "2026-04-01", freq="h", inclusive="left", tz="Europe/Madrid")
+    utc = utc.tz_convert("UTC")
+    rng = np.random.default_rng(1)
+    filas = []
+    for m in ("lgbm_meteo", "persistence_last_day"):
+        for h in (2, 3):
+            y = 80 + 30 * np.sin(np.arange(len(utc)) / 24 * 2 * np.pi)
+            yhat = y + rng.normal(0, 8, len(y))
+            filas.append(pd.DataFrame({
+                "model": m, "horizon": h, "start_utc": utc, "start_local": utc,
+                "yhat": yhat, "y": y, "yhat_p10": yhat - 15, "yhat_p90": yhat + 15,
+            }))  # fmt: skip
+    pd.concat(filas).to_parquet(carpeta / "backtest_predictions.parquet")
+    resumen = []
+    for m, mae in (("lgbm_meteo", 20.0), ("persistence_last_day", 25.0)):
+        resumen.append(("global", "all", m, 2000, mae, 1 - mae / 25, 0.78))
+        for h in (2, 3):
+            resumen.append(("horizon", str(h), m, 1000, mae + h, 1 - (mae + h) / (25 + h), 0.77))
+        resumen.append(("month", "2026-02", m, 672, mae, 0.1, 0.70))
+    pd.DataFrame(resumen, columns=["dimension", "value", "model", "n", "mae", "skill",
+                                   "coverage_p10_p90"]).to_csv(carpeta / "backtest_summary.csv",
+                                                               index=False)  # fmt: skip
+    (carpeta / "backtest_metadata.json").write_text(json.dumps(
+        {"interval": {"start_date": "2026-02-01", "end_date": "2026-03-31"}}), encoding="utf-8")
+    (carpeta / "pvpc_validation_summary.json").write_text(json.dumps(
+        {"mae_by_horizon": {"2": 22.4, "7": 27.7}, "test_start": "2025-11-25",
+         "test_end": "2026-11-24"}), encoding="utf-8")  # fmt: skip
+    return carpeta
+
+
+def _comprobar_contrato(site: Path) -> dict:
+    fc = json.loads((site / "data" / "forecast.json").read_text(encoding="utf-8"))
+    assert set(fc) == CLAVES
+    assert fc["taxes"] == {"iee": 0.0511, "iva": 0.21}
+    assert fc["days"], "sin días"
+    for d in fc["days"]:
+        assert set(d) == CLAVES_DIA
+        assert d["kind"] in ("publicado", "estimado")
+        assert 1 <= d["horizon"] <= 7
+        assert (d["kind"] == "publicado") == (d["horizon"] == 1)
+        utc = [h["start_utc"] for h in d["hours"]]
+        assert utc == sorted(utc) and len(set(utc)) == len(utc)
+        for h in d["hours"]:
+            assert set(h) == CLAVES_HORA
+            assert h["period"] in ("P1", "P2", "P3", None)
+            assert isinstance(h["spot"], (int, float))
+    html = (site / "index.html").read_text(encoding="utf-8")
+    for i in IDS_CALC:
+        assert f'id="{i}"' in html, i
+    assert '<html lang="es">' in html and 'property="og:image"' in html
+    assert 'name="description"' in html and "favicon.svg" in html
+    for ruta in ("assets/favicon.svg", "assets/og.png", "assets/pulso.css"):
+        assert (site / ruta).exists(), ruta
+    return fc
+
+
+@pytest.fixture
+def site(tmp_path):
+    s = tmp_path / "site"
+    (s / "assets").mkdir(parents=True)
+    (s / "assets" / "pulso.css").write_text("/* */", encoding="utf-8")
+    return s
+
+
+@pytest.mark.skipif(not (RAIZ / "data" / "outputs" / "forecast_latest.parquet").exists(),
+                    reason="sin salidas reales")  # fmt: skip
+def test_build_con_datos_reales(site):
+    ctx = build.construir(RAIZ / "data" / "outputs", site)
+    fc = _comprobar_contrato(site)
+    assert ctx["cifra_txt"]  # hay backtest: la cifra del hero sale del resumen
+    # D+2..D+7 siempre; D+1 (publicado) solo si OMIE lo había publicado al corte
+    assert len(fc["days"]) in (6, 7)
+    assert sum(d["kind"] == "estimado" for d in fc["days"]) == 6
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert "Versión 2" in html and pagina_autor() in html
+    # el explorador del backtest tiene un fichero por antelación x mes
+    assert len(list((site / "data" / "backtest").glob("h*-*.json"))) >= 6
+    total = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
+    assert total < 3_000_000
+
+
+def pagina_autor() -> str:
+    from pulso.site.pagina import AUTOR, LINKEDIN
+
+    return f'{AUTOR} · <a href="{LINKEDIN}"'
+
+
+@pytest.mark.parametrize(("run_date", "dia_dst", "horas"), [
+    (date(2026, 10, 23), "2026-10-25", 25),  # octubre: 25 h, dos 02:00
+    (date(2027, 3, 26), "2027-03-28", 23),   # marzo: 23 h, sin 02:00
+])  # fmt: skip
+def test_build_sintetico_y_cambio_de_hora(tmp_path, site, run_date, dia_dst, horas):
+    out = _salidas_sinteticas(tmp_path / "outputs", run_date)
+    build.construir(out, site, url="https://ejemplo.test")
+    fc = _comprobar_contrato(site)
+    dias = {d["date"]: d for d in fc["days"]}
+    assert len(dias[dia_dst]["hours"]) == horas
+    etiquetas = [h["label"] for h in dias[dia_dst]["hours"]]
+    if horas == 25:
+        assert "02:00 (1ª)" in etiquetas and "02:00 (2ª)" in etiquetas
+    else:
+        assert not any(e.startswith("02:") for e in etiquetas)
+    assert all(len(d["hours"]) == 24 for k, d in dias.items() if k != dia_dst)
+    assert fc["pvpc_accuracy"] == {"mae_by_horizon": {"2": 22.4, "7": 27.7}}
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'content="https://ejemplo.test/assets/og.png"' in html
+    assert 'id="calc-aviso" class="p-aviso"><b>' in html  # sin PVPC: aviso visible
+    # 2 horizontes x 2 meses completos
+    assert sorted(p.name for p in (site / "data" / "backtest").glob("*.json")) == [
+        "h2-2026-02.json", "h2-2026-03.json", "h3-2026-02.json", "h3-2026-03.json"]
+    serie = json.loads((site / "data" / "backtest" / "h2-2026-03.json").read_text("utf-8"))
+    assert len(serie["y"]) == 31 * 24 - 1  # marzo de 2026 tiene un día de 23 h
+
+
+def test_pvpc_en_contrato_oculta_aviso(tmp_path, site):
+    out = _salidas_sinteticas(tmp_path / "outputs", date(2026, 12, 1), pvpc=True)
+    build.construir(out, site)
+    fc = _comprobar_contrato(site)
+    assert all(h["pvpc"] is not None for d in fc["days"] for h in d["hours"])
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'id="calc-aviso" class="p-aviso" hidden>' in html
+    assert "IVA (21 %)" in html
+
+
+def test_sin_pronostico_no_publica(tmp_path, site):
+    with pytest.raises(datos.DatosError):
+        build.construir(tmp_path / "vacio", site)
+
+
+def test_presets_e_impuestos_iguales_que_la_app():
+    assert datos.IMPUESTO_ELECTRICO == ahorro.IMPUESTO_ELECTRICO
+    assert datos.IVA == ahorro.IVA
+    app = {n: v or ahorro.PERSONALIZADO_DEFECTO for n, v in ahorro.PRESETS.items()}
+    site = {n: (k, h) for _, n, k, h in datos.PRESETS}
+    assert site == app
+    assert datos.PRESETS[0][0] == "coche"
+
+
+def test_cambio_de_tema_sin_encadenar():
+    m = figuras.mapa_tema()
+    assert not set(m.values()) & set(m), "un color claro coincide con uno oscuro"
+    assert m[figuras.OSCURO.fondo] == figuras.CLARO.fondo
