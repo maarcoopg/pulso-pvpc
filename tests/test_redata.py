@@ -63,3 +63,75 @@ def test_chunks_cover_range_within_api_limit():
         assert c == b + timedelta(days=1)
     # 15 días x 25 h como máximo = 375 valores < 744 permitidos por petición.
     assert all((b - a).days + 1 <= redata.CHUNK_DAYS for a, b in chunks)
+
+
+@pytest.fixture
+def generation_api(monkeypatch, fixture_text):
+    payload = json.loads(fixture_text("redata_generation_20261024.json"))
+    calls = []
+
+    def get(url, params):
+        calls.append((url, params))
+        return FakeResponse(json.dumps(payload))
+
+    monkeypatch.setattr(redata.http, "get", get)
+    monkeypatch.setattr(redata, "PAUSE_S", 0)
+    monkeypatch.setattr(redata.meta, "utc_now", lambda: pd.Timestamp("2026-12-01", tz="UTC"))
+    return payload, calls
+
+
+def test_generation_parsing_dst_and_publication(generation_api):
+    from pulso import config
+
+    df = redata.fetch_generation(date(2026, 10, 24), date(2026, 10, 27))
+    assert list(df.columns) == [
+        "start_utc", "wind_mwh", "solar_pv_mwh", "solar_thermal_mwh", *redata.meta.META_COLUMNS,
+    ]
+    assert df.wind_mwh.tolist() == [124547.52, 192834.01, 93613.72, 121305.55]
+    assert df.solar_pv_mwh.tolist() == [161330.04, 136068.56, 187389.02, 157798.43]
+    assert df.solar_thermal_mwh.tolist() == [10232.22, 12531.62, 12681.14, 5560.34]
+    assert df.start_utc.tolist() == list(pd.to_datetime([
+        "2026-10-23T22:00Z", "2026-10-24T22:00Z", "2026-10-25T23:00Z", "2026-10-26T23:00Z",
+    ]))
+    assert df.start_utc.diff().iloc[2] == pd.Timedelta(hours=25)
+    for row in df.itertuples():
+        publication_day = row.start_local.date() + timedelta(
+            days=config.GENERATION_PUBLICATION_LAG_DAYS
+        )
+        expected = pd.Timestamp(publication_day, tz=config.MARKET_TZ).tz_convert("UTC")
+        assert row.published_utc == expected
+        assert row.published_estimated
+    _, calls = generation_api
+    assert calls == [(f"{redata.REDATA_BASE_URL}/generacion/estructura-generacion", {
+        "start_date": "2026-10-24T00:00", "end_date": "2026-10-27T23:59",
+        "time_trunc": "day", "geo_trunc": "electric_system", "geo_limit": "peninsular",
+        "geo_ids": config.REDATA_PENINSULAR_GEO_ID,
+    })]
+
+
+def test_generation_missing_technology_is_nan(generation_api):
+    payload, _ = generation_api
+    payload["included"] = [
+        item for item in payload["included"]
+        if item["attributes"]["title"] != "Solar térmica"
+    ]
+    df = redata.fetch_generation(date(2026, 10, 24), date(2026, 10, 27))
+    assert len(df) == 4
+    assert df.solar_thermal_mwh.isna().all()
+    assert df.wind_mwh.notna().all()
+
+
+def test_generation_chunks_and_empty_schema(generation_api):
+    payload, calls = generation_api
+    payload.clear()
+    start, end = date(2024, 1, 1), date(2026, 1, 1)
+    df = redata.fetch_generation(start, end)
+    assert df.empty
+    assert "solar_thermal_mwh" in df.columns
+    assert set(redata.meta.META_COLUMNS) <= set(df.columns)
+    bounds = [(date.fromisoformat(p["start_date"][:10]),
+               date.fromisoformat(p["end_date"][:10])) for _, p in calls]
+    assert len(bounds) == 3
+    assert bounds[0][0] == start and bounds[-1][1] == end
+    assert all((b - a).days < 365 for a, b in bounds)
+    assert all(c == b + timedelta(days=1) for (_, b), (c, _) in itertools.pairwise(bounds))

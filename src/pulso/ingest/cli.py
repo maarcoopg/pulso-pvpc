@@ -92,11 +92,12 @@ def ingest_redata_series(
     start: date | None,
     end: date,
     full: bool,
+    overlap_days: int = REDATA_OVERLAP_DAYS,
 ) -> None:
     """Actualiza una serie de REData con solape de unos días para recoger revisiones."""
     last = None if full else _last_local_day(directory)
     first = start or (
-        last - timedelta(days=REDATA_OVERLAP_DAYS) if last else history_start
+        last - timedelta(days=overlap_days) if last else history_start
     )
     if first > end:
         return
@@ -159,8 +160,8 @@ def report_spot_quality() -> bool:
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="pulso-ingest", description=__doc__.splitlines()[0])
     p.add_argument(
-        "--sources", nargs="+", choices=["omie", "redata", "meteo"],
-        default=["omie", "redata", "meteo"],
+        "--sources", nargs="+", choices=["omie", "redata", "meteo", "generation"],
+        default=["omie", "redata", "meteo", "generation"],
     )
     p.add_argument("--start", type=date.fromisoformat, help="fecha inicial (AAAA-MM-DD)")
     p.add_argument("--end", type=date.fromisoformat,
@@ -182,6 +183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.getLogger("urllib3").setLevel(logging.WARNING)
 
     meteo_failed = False
+    generation_failed = False
     if not args.check:
         tomorrow = _today() + timedelta(days=1)
         end = args.end or tomorrow
@@ -196,6 +198,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "demanda", config.DEMAND_DIR, redata.fetch_demand, config.HISTORY_START,
                 args.start, min(end, _today()), args.full,
             )
+        if "generation" in args.sources:
+            try:
+                ingest_redata_series(
+                    "generación", config.GENERATION_DIR, redata.fetch_generation,
+                    config.HISTORY_START, args.start, min(end, _today()), args.full,
+                    overlap_days=10,
+                )
+            except Exception:  # la generación no debe tumbar la ingesta de precios
+                log.exception("Generación: la descarga ha fallado; se conserva lo ya guardado")
+                generation_failed = True
         if "meteo" in args.sources:
             try:
                 ingest_meteo(args.start, args.end or (_today() + timedelta(days=8)), args.full)
@@ -203,7 +215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 log.exception("Meteo: la descarga ha fallado; se conserva lo ya guardado")
                 meteo_failed = True
     spot_ok = report_spot_quality()
-    return 0 if spot_ok and not meteo_failed else 1
+    return 0 if spot_ok and not meteo_failed and not generation_failed else 1
 
 
 if __name__ == "__main__":
