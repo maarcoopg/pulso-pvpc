@@ -36,6 +36,11 @@ METEO_DIR: Path = RAW_DIR / "meteo_previous_runs"
 # Generación peninsular diaria por tecnología (REE): start_utc = inicio del día local,
 # columnas wind_mwh, solar_pv_mwh, solar_thermal_mwh + published_utc (regla conservadora).
 GENERATION_DIR: Path = RAW_DIR / "redata_generation"
+# Combustibles (fase 6c). Una fila por día de negociación (trading_date, fecha local):
+#   MIBGAS: start_utc (00:00 Madrid del trading day), product, price_eur_mwh, published_utc.
+#   EUA (subasta primaria EEX): start_utc (00:00 Madrid del día), price_eur_t, published_utc.
+MIBGAS_DIR: Path = RAW_DIR / "mibgas"
+EUA_DIR: Path = RAW_DIR / "eex_eua_auctions"
 
 # --- Tiempo ----------------------------------------------------------------
 # Todo se guarda en UTC; Europe/Madrid solo para interpretar fechas de mercado y mostrar.
@@ -83,3 +88,15 @@ METEO_AVAILABILITY_LAG_H = 8
 # Generación diaria REE: el día X se observa publicado ~6 días después; se usa X+7 a las
 # 00:00 de Madrid como publicación (margen de un día) y se documenta como supuesto.
 GENERATION_PUBLICATION_LAG_DAYS = 7
+
+# --- Combustibles (fase 6c) ---------------------------------------------------
+MIBGAS_URL = "https://www.mibgas.es/en/file-access/MIBGAS_Data_{year}.csv?path=AGNO_{year}/XLS"
+MIBGAS_PRODUCTS: tuple[str, ...] = ("GDAES_D+1", "GMAES")  # día siguiente PVB y mes siguiente
+EEX_EUA_URL = (
+    "https://public.eex-group.com/eex/eua-auction-report/"
+    "emission-spot-primary-market-auction-report-{year}-data.xlsx"
+)
+# Regla anti-fuga conservadora: un precio de combustible del día de negociación X se
+# considera publicado a las 00:00 de Madrid de X+1 (cierre de mercado y publicación por la
+# tarde de X). Con el corte de las 14:00 de D, solo se usan días <= D-1.
+FUEL_PUBLICATION_LAG_DAYS = 1

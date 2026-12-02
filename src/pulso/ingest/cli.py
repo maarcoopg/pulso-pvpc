@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from pulso import config
-from pulso.ingest import omie, openmeteo, redata, storage
+from pulso.ingest import fuels, omie, openmeteo, redata, storage
 from pulso.ingest.checks import check_hourly
 
 log = logging.getLogger("pulso.ingest")
@@ -124,6 +124,24 @@ def ingest_meteo(start: date | None, end: date, full: bool) -> None:
     storage.upsert_by_year(frame, config.METEO_DIR, key=("start_utc", "point", "lead_days"))
 
 
+def ingest_fuel(name: str, start: date | None, end: date, full: bool) -> None:
+    """Backfill from 2021, refreshing the current and previous year on updates."""
+    directory = config.MIBGAS_DIR if name == "mibgas" else config.EUA_DIR
+    fetch = fuels.fetch_mibgas if name == "mibgas" else fuels.fetch_eua
+    key = ("start_utc", "product") if name == "mibgas" else ("start_utc",)
+    last = None if full else _last_local_day(directory)
+    first_year = start.year if start else (
+        min(last.year, end.year - 1) if last else config.HISTORY_START.year
+    )
+    for year in range(max(config.HISTORY_START.year, first_year), end.year + 1):
+        log.info("%s: %s", name, year)
+        frame = fetch(year)
+        if not frame.empty:
+            days = frame["start_utc"].dt.tz_convert(config.MARKET_TZ).dt.date
+            frame = frame.loc[(days >= (start or config.HISTORY_START)) & (days <= end)]
+        storage.upsert_by_year(frame, directory, key=key)
+
+
 def _now_utc() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC")
 
@@ -160,8 +178,8 @@ def report_spot_quality() -> bool:
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="pulso-ingest", description=__doc__.splitlines()[0])
     p.add_argument(
-        "--sources", nargs="+", choices=["omie", "redata", "meteo", "generation"],
-        default=["omie", "redata", "meteo", "generation"],
+        "--sources", nargs="+", choices=["omie", "redata", "meteo", "generation", "mibgas", "eua"],
+        default=["omie", "redata", "meteo", "generation", "mibgas", "eua"],
     )
     p.add_argument("--start", type=date.fromisoformat, help="fecha inicial (AAAA-MM-DD)")
     p.add_argument("--end", type=date.fromisoformat,
@@ -184,6 +202,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     meteo_failed = False
     generation_failed = False
+    fuels_failed = False
     if not args.check:
         tomorrow = _today() + timedelta(days=1)
         end = args.end or tomorrow
@@ -214,8 +233,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             except Exception:  # la meteo no debe tumbar la ingesta de precios
                 log.exception("Meteo: la descarga ha fallado; se conserva lo ya guardado")
                 meteo_failed = True
+        for name in ("mibgas", "eua"):
+            if name in args.sources:
+                try:
+                    ingest_fuel(name, args.start, min(end, _today()), args.full)
+                except Exception:  # fuel failures must not interrupt other sources
+                    log.exception("%s: download failed; previously stored data retained", name)
+                    fuels_failed = True
     spot_ok = report_spot_quality()
-    return 0 if spot_ok and not meteo_failed and not generation_failed else 1
+    return 0 if spot_ok and not (meteo_failed or generation_failed or fuels_failed) else 1
 
 
 if __name__ == "__main__":

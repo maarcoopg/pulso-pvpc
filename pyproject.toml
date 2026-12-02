@@ -10,6 +10,7 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "lightgbm>=4.3",
+    "openpyxl>=3.1",
     "pandas>=2.2",
     "pyarrow>=15",
     "requests>=2.31",
