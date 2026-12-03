@@ -1,0 +1,108 @@
+name: Pronóstico diario
+
+# Cada día: descarga los datos ANTES del corte de las 14:00 (hora peninsular), espera al
+# corte, calcula el pronóstico D+2..D+7 con el PVPC estimado, regenera la web estática y lo
+# sube a main. Netlify despliega solo al recibir el push. Detalle en .github/diario.py.
+#
+# Horas en UTC (GitHub no admite zona horaria):
+# - 11:15 UTC = 12:15 en invierno / 13:15 en verano: espera a OMIE y al corte.
+# - 12:15 UTC: respaldo por si GitHub retrasa o se salta la primera. Si el pronóstico de hoy
+#   ya está guardado, no hace nada.
+on:
+  schedule:
+    - cron: "15 11 * * *"
+    - cron: "15 12 * * *"
+  # Ensayo sin publicar: en un PR que toque la automatización se ejecuta todo menos el push.
+  pull_request:
+    paths:
+      - ".github/workflows/diario.yml"
+      - ".github/diario.py"
+      - ".github/comprobar_pronostico.py"
+      - ".github/constraints-diario.txt"
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "Rehacer aunque el pronóstico de hoy ya exista"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pronostico-pr-{0}', github.event.number) || 'pronostico-diario' }}
+  cancel-in-progress: false
+
+jobs:
+  pronostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PULSO_SITE_URL: https://pulso-pvpc.netlify.app
+      TZ: Europe/Madrid
+      MODO: ${{ github.event_name == 'pull_request' && 'ensayo' || 'diario' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # En el ensayo (PR) se prueba el código del PR (ref por defecto); en lo diario, main.
+          ref: ${{ github.event_name != 'pull_request' && 'main' || '' }}
+
+      - name: ¿Ya está el pronóstico de hoy?
+        id: hecho
+        if: env.MODO == 'diario'
+        run: |
+          hoy=$(date +%F)
+          guardado=$(python3 -c "import json; print(json.load(open('data/outputs/forecast_latest.json'))['run_date'])" 2>/dev/null || echo ninguno)
+          echo "Hoy $hoy · guardado $guardado"
+          if [ "$guardado" = "$hoy" ] && [ "${{ inputs.forzar }}" != "true" ]; then
+            echo "saltar=1" >> "$GITHUB_OUTPUT"
+            echo "El pronóstico de hoy ya está guardado: no se repite."
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.hecho.outputs.saltar != '1'
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Instalar
+        if: steps.hecho.outputs.saltar != '1'
+        run: python -m pip install -e ".[site]" -c .github/constraints-diario.txt
+
+      - name: Descargar datos y pronosticar
+        if: steps.hecho.outputs.saltar != '1'
+        run: python .github/diario.py "$MODO"
+
+      - name: Comprobar el pronóstico
+        if: steps.hecho.outputs.saltar != '1'
+        run: python .github/comprobar_pronostico.py
+
+      - name: Regenerar la web
+        if: steps.hecho.outputs.saltar != '1'
+        run: python -m pulso.site
+
+      - name: Subir a main
+        if: steps.hecho.outputs.saltar != '1' && env.MODO == 'diario'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data site
+          if git diff --cached --quiet; then
+            echo "Sin cambios."
+            exit 0
+          fi
+          git commit -m "Datos: pronóstico diario $FECHA"
+          base=$(git rev-parse HEAD~1)
+          git fetch origin main
+          # Si main ha cambiado código mientras se calculaba, lo subido sería de la versión
+          # anterior: mejor no publicar (el respaldo o el día siguiente lo rehacen).
+          if git diff --name-only "$base" origin/main | grep -vqE '^(data/|site/|README|LICENSE)'; then
+            echo "::error::main cambió código durante el cálculo; no se publica."
+            exit 1
+          fi
+          if ! git rebase origin/main; then
+            git rebase --abort
+            echo "::error::Conflicto al integrar con main; no se publica."
+            exit 1
+          fi
+          git push origin HEAD:main
