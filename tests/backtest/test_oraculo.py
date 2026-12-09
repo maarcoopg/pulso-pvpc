@@ -42,11 +42,15 @@ def test_bloque_y_solape():
 
 
 def test_precio_plano_sin_captura_no_rompe_la_web(tmp_path):
-    from pulso.site import pagina
+    import json
+
+    from pulso.site import build
 
     dias = oraculo.evaluar(_preds("2026-12-01", np.full(24, 80.0), np.arange(24.0)))
     res = oraculo.resumir(dias)
     assert res["captura"].isna().all()
     js = oraculo.resumen_json(res, dias)
     assert js["titular"]["3"]["captura"] is None
-    assert pagina._oraculo({"oraculo": js}) == ""
+    (tmp_path / "ahorro_oraculo.json").write_text(json.dumps(js), encoding="utf-8")
+    avisos: list[str] = []
+    assert build._oraculo(tmp_path, avisos) is None and not avisos  # la vista se omite

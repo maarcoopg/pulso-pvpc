@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pulso.site import build, datos, figuras
+from pulso.site import build, datos
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "app"))
@@ -23,8 +23,9 @@ CLAVES = {"run_date", "cutoff_utc", "generated_utc", "days", "pvpc_accuracy", "t
 CLAVES_DIA = {"date", "label", "kind", "horizon", "hours"}
 CLAVES_HORA = {"start_utc", "label", "spot", "spot_p10", "spot_p90", "pvpc", "pvpc_p10",
                "pvpc_p90", "period"}  # fmt: skip
-IDS_CALC = ("calc", "calc-preset", "calc-kwh", "calc-horas", "calc-dias", "calc-aviso",
-            "calc-resultado", "calc-nota", "calc-precision")  # fmt: skip
+CLAVES_WEB = {"generado", "run_date", "actualizado", "corte", "nominal", "avisos", "autor",
+              "linkedin", "hero", "proximos", "precision", "cobertura", "backtest", "calculadora",
+              "hoy", "oraculo", "periodo", "tz", "url"}  # fmt: skip
 
 
 def _salidas_sinteticas(carpeta: Path, run_date: date, pvpc: bool = False) -> Path:
@@ -84,21 +85,25 @@ def _comprobar_contrato(site: Path) -> dict:
             assert set(h) == CLAVES_HORA
             assert h["period"] in ("P1", "P2", "P3", None)
             assert isinstance(h["spot"], (int, float))
-    html = (site / "index.html").read_text(encoding="utf-8")
-    for i in IDS_CALC:
-        assert f'id="{i}"' in html, i
-    assert '<html lang="es">' in html and 'property="og:image"' in html
-    assert 'name="description"' in html and "favicon.svg" in html
-    for ruta in ("assets/favicon.svg", "assets/og.png", "assets/pulso.css"):
-        assert (site / ruta).exists(), ruta
+    web = json.loads((site / "data" / "web.json").read_text(encoding="utf-8"))
+    assert set(web) == CLAVES_WEB
+    assert web["run_date"] == fc["run_date"]
+    assert {d["date"] for d in web["proximos"]["dias"]} == {d["date"] for d in fc["days"]}
+    assert all(len(d["curva"]) == len(dfc["hours"]) for d, dfc in zip(
+        web["proximos"]["dias"], sorted(fc["days"], key=lambda x: x["date"]), strict=True))
+    assert (site / "assets" / "og.png").exists()
+    assert not (site / "index.html").exists()  # la página la compila web/ (Vite)
     return fc
+
+
+def _web(site: Path) -> dict:
+    return json.loads((site / "data" / "web.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
 def site(tmp_path):
     s = tmp_path / "site"
     (s / "assets").mkdir(parents=True)
-    (s / "assets" / "pulso.css").write_text("/* */", encoding="utf-8")
     return s
 
 
@@ -107,22 +112,15 @@ def site(tmp_path):
 def test_build_con_datos_reales(site):
     ctx = build.construir(RAIZ / "data" / "outputs", site)
     fc = _comprobar_contrato(site)
-    assert ctx["cifra_txt"]  # hay backtest: la cifra del hero sale del resumen
+    assert ctx["hero"]["skill"] > 0  # hay backtest: la cifra del hero sale del resumen
     # D+2..D+7 siempre; D+1 (publicado) solo si OMIE lo había publicado al corte
     assert len(fc["days"]) in (6, 7)
     assert sum(d["kind"] == "estimado" for d in fc["days"]) == 6
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert "Versión 2" in html and pagina_autor() in html
+    assert ctx["precision"]["modelos"] and ctx["oraculo"] is not None
     # el explorador del backtest tiene un fichero por antelación x mes
     assert len(list((site / "data" / "backtest").glob("h*-*.json"))) >= 6
     total = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     assert total < 3_000_000
-
-
-def pagina_autor() -> str:
-    from pulso.site.pagina import AUTOR, LINKEDIN
-
-    return f'{AUTOR} · <a href="{LINKEDIN}"'
 
 
 @pytest.mark.parametrize(("run_date", "dia_dst", "horas"), [
@@ -142,9 +140,11 @@ def test_build_sintetico_y_cambio_de_hora(tmp_path, site, run_date, dia_dst, hor
         assert not any(e.startswith("02:") for e in etiquetas)
     assert all(len(d["hours"]) == 24 for k, d in dias.items() if k != dia_dst)
     assert fc["pvpc_accuracy"] == {"mae_by_horizon": {"2": 22.4, "7": 27.7}}
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert 'content="https://ejemplo.test/assets/og.png"' in html
-    assert 'id="calc-aviso" class="p-aviso"><b>' in html  # sin PVPC: aviso visible
+    web = _web(site)
+    assert web["url"] == "https://ejemplo.test"
+    assert web["calculadora"]["sin_pvpc"] and not web["calculadora"]["con_pvpc"]
+    # la serie del gráfico de próximos días recorre las horas reales, también en el cambio de hora
+    assert len(web["proximos"]["serie"]) == sum(len(d["hours"]) for d in fc["days"])
     # 2 horizontes x 2 meses completos
     assert sorted(p.name for p in (site / "data" / "backtest").glob("*.json")) == [
         "h2-2026-02.json", "h2-2026-03.json", "h3-2026-02.json", "h3-2026-03.json"]
@@ -157,9 +157,9 @@ def test_pvpc_en_contrato_oculta_aviso(tmp_path, site):
     build.construir(out, site)
     fc = _comprobar_contrato(site)
     assert all(h["pvpc"] is not None for d in fc["days"] for h in d["hours"])
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert 'id="calc-aviso" class="p-aviso" hidden>' in html
-    assert "IVA (21 %)" in html
+    calc = _web(site)["calculadora"]
+    assert not calc["sin_pvpc"] and calc["con_pvpc"]
+    assert calc["precision"].startswith("La estimación del PVPC se equivoca de media 22 €/MWh")
 
 
 def test_sin_pronostico_no_publica(tmp_path, site):
@@ -174,12 +174,6 @@ def test_presets_e_impuestos_iguales_que_la_app():
     site = {n: (k, h) for _, n, k, h in datos.PRESETS}
     assert site == app
     assert datos.PRESETS[0][0] == "coche"
-
-
-def test_cambio_de_tema_sin_encadenar():
-    m = figuras.mapa_tema()
-    assert not set(m.values()) & set(m), "un color claro coincide con uno oscuro"
-    assert m[figuras.OSCURO.fondo] == figuras.CLARO.fondo
 
 
 def _anual(carpeta: Path, nombre: str, col: str, dia: str, valor: float, horas: int = 24) -> None:
@@ -202,8 +196,7 @@ def test_panel_hoy_prefiere_el_precio_real(tmp_path, site):
     # sin PVPC real de los días siguientes: estimaciones de la web (publicado o pronóstico)
     assert dias["2026-12-02"]["kind"] in ("publicado", "estimado")
     assert dias["2026-12-03"]["kind"] == "estimado" and dias["2026-12-03"]["pvpc"]
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert 'id="hoy-datos"' in html and "assets/hoy.js" in html
+    assert _web(site)["hoy"] == ctx["hoy"]
 
 
 def test_panel_hoy_sin_datos_ingeridos_usa_el_pronostico(tmp_path, site):
@@ -229,22 +222,26 @@ def test_panel_hoy_rechaza_dias_incompletos(tmp_path, site):
     assert [h["label"] for h in hoy["hours"]][2:4] == ["02:00 (1ª)", "02:00 (2ª)"]
 
 
-def test_seccion_oraculo_y_menu(tmp_path, site):
+def test_oraculo_en_web_json(tmp_path, site):
     out = _salidas_sinteticas(tmp_path / "outputs", date(2026, 12, 1))
-    build.construir(out, site)
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert 'id="oraculo"' not in html and 'href="#ahorro"' not in html
-    assert "04 · Mapa" not in html and "03 · Mapa" in html
+    assert build.construir(out, site)["oraculo"] is None
     fila = {"captura": 0.95, "ahorro": 58.0, "ahorro_oraculo": 61.0, "media": 88.0, "elegido": 30.0,
             "oraculo": 27.0, "acierto": 0.34, "solape_50": 0.7, "arrepentimiento": 2.8, "dias": 365}
-    (out / "ahorro_oraculo.json").write_text(json.dumps({
+    oraculo = {
         "periodo": {"inicio": "2025-11-27", "fin": "2026-12-01"}, "modelo": "lgbm_meteo",
         "titular": {"3": fila}, "por_horizonte": {"3": {"2": 0.95}},
         "modelos_d2": {"lgbm_meteo": {"3": fila}},
         "coche": {"kwh": 40.0, "horas": 6, "ahorro_anual_eur": 800.0,
                   "ahorro_oraculo_anual_eur": 834.0},
-    }), encoding="utf-8")
-    build.construir(out, site)
-    html = (site / "index.html").read_text(encoding="utf-8")
-    assert 'id="oraculo"' in html and 'href="#ahorro"' in html and "04 · Mapa" in html
-    assert "95,0<small>%</small>" in html and "800</span> €" in html
+    }  # fmt: skip
+    (out / "ahorro_oraculo.json").write_text(json.dumps(oraculo), encoding="utf-8")
+    assert build.construir(out, site)["oraculo"] == oraculo
+    assert _web(site)["oraculo"]["titular"]["3"]["captura"] == 0.95
+    # sin captura numérica (p. ej. precios planos) la vista se omite
+    oraculo["titular"]["3"] = dict(fila, captura=None)
+    (out / "ahorro_oraculo.json").write_text(json.dumps(oraculo), encoding="utf-8")
+    assert build.construir(out, site)["oraculo"] is None
+    (out / "ahorro_oraculo.json").write_text("{roto", encoding="utf-8")
+    datos_web = build.construir(out, site)
+    assert datos_web["oraculo"] is None
+    assert any("ahorro_oraculo.json" in a for a in datos_web["avisos"])

@@ -1,6 +1,5 @@
 """Deterministic randomized parity against the production Python calculator."""
 import json
-import re
 import subprocess
 from datetime import date, timedelta
 from pathlib import Path
@@ -85,11 +84,9 @@ process.stdout.write(JSON.stringify(cases.map(c => {
         assert got["rango"] == ahorro.rango_horas(want)
 
 
-def test_calculator_ids_exist_in_generated_html():
-    script = (ROOT / "site/assets/ahorro.js").read_text(encoding="utf-8")
-    html = (ROOT / "site/index.html").read_text(encoding="utf-8")
-    used = set(re.findall(r"(?:getElementById|querySelector)\(['\"]#?([\w-]+)['\"]\)", script))
-    present = set(re.findall(r'id="([^"]+)"', html))
-    assert "calc" in used
-    assert len(used) == 9
-    assert used <= present, f"Missing calculator ids: {used - present}"
+def test_web_loads_shared_calculator():
+    """La app React (web/) usa la misma calculadora que comprueban estos tests de paridad."""
+    html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+    assert '<script src="./assets/ahorro.js"></script>' in html
+    vista = (ROOT / "web/src/vistas/Calculadora.tsx").read_text(encoding="utf-8")
+    assert "api.calcular(" in vista and "rango_horas(" in vista

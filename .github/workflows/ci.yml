@@ -25,3 +25,17 @@ jobs:
         run: ruff check src tests
       - name: Tests (offline; los de red se omiten)
         run: python -m pytest
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Tests de la lógica compartida (calculadora y panel de hoy)
+        run: node --test tests/site_js/
+      - name: Compilar la app (tipos + Vite)
+        run: cd web && npm ci && npm run build
