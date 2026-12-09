@@ -27,7 +27,8 @@ pasado; el resultado no se publica.
 
 Escribe en ``$GITHUB_ENV`` ``FECHA`` (fecha de referencia) y ``PRONOSTICO`` (1 si se ha
 calculado un pronóstico, 0 si solo se han actualizado datos) para los pasos siguientes.
-``PULSO_AHORA`` (ISO 8601) sustituye a la hora actual al arrancar, solo para simulaciones.
+``PULSO_AHORA`` (ISO 8601) sustituye a la hora actual al arrancar; solo en simulaciones
+locales con ``PULSO_DATA_DIR`` apuntando a una copia de los datos.
 """
 
 from __future__ import annotations
@@ -179,6 +180,11 @@ def ensayo() -> None:
 
 if __name__ == "__main__":
     if os.environ.get("PULSO_AHORA"):
+        # Solo simulaciones locales sobre una copia de los datos: nunca en GitHub ni sobre
+        # data/ real, donde sobrescribiría el pronóstico publicado.
+        if os.environ.get("GITHUB_ACTIONS") or not os.environ.get("PULSO_DATA_DIR"):
+            sys.exit("::error::PULSO_AHORA solo se admite en local y con PULSO_DATA_DIR "
+                     "apuntando a una copia de los datos.")
         simulada = datetime.fromisoformat(os.environ["PULSO_AHORA"]).astimezone(MADRID)
         _DESFASE = simulada - datetime.now(MADRID)
     modo = sys.argv[1] if len(sys.argv) > 1 else "diario"
