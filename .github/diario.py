@@ -86,6 +86,27 @@ def omie_manana_publicado(dia) -> bool:
     return int((fechas == dia + timedelta(days=1)).sum()) >= 23
 
 
+def descargado_tras_el_corte(corte: datetime) -> list[str]:
+    """Conjuntos con alguna fila descargada después del corte (riesgo de fuga si se usan).
+
+    Pasa si alguien relanza con ``forzar`` después de un arranque tarde que ya descargó
+    datos nuevos. Open-Meteo no se mira: sus filas se fechan con la hora real de cada
+    pasada del modelo, no con la de descarga.
+    """
+    import pandas as pd
+
+    from pulso import config
+    from pulso.ingest.storage import read_dataset
+
+    limite = pd.Timestamp(corte)
+    malos = []
+    for nombre in ("OMIE_RAW_DIR", "SPOT_HOURLY_DIR", "PVPC_DIR", "DEMAND_DIR"):
+        datos = read_dataset(getattr(config, nombre))
+        if "downloaded_utc" in datos and (datos["downloaded_utc"] > limite).any():
+            malos.append(nombre)
+    return malos
+
+
 def exportar(**valores: str) -> None:
     destino = os.environ.get("GITHUB_ENV")
     if destino:
@@ -137,6 +158,11 @@ def diario() -> None:
     espera = (corte + timedelta(minutes=1) - ahora()).total_seconds()
     if espera > 0:  # arranque entre corte - MARGEN y el corte
         time.sleep(espera)
+    malos = descargado_tras_el_corte(corte)
+    if malos:
+        sys.exit("::error::Hay datos descargados después del corte de hoy "
+                 f"({', '.join(malos)}): el pronóstico de hoy ya no se puede rehacer sin "
+                 "fuga. No se publica nada.")
     ejecutar("pulso.forecast", "--run-date", hoy.isoformat())
     for fuente in FUENTES:
         descargar(fuente)
