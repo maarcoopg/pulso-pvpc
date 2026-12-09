@@ -1,0 +1,350 @@
+{
+ "periodo": {
+  "inicio": "2025-11-27",
+  "fin": "2026-12-01"
+ },
+ "modelo": "lgbm_meteo",
+ "titular": {
+  "1": {
+   "captura": 0.935,
+   "ahorro": 58.528,
+   "ahorro_oraculo": 62.59,
+   "media": 88.555,
+   "elegido": 30.028,
+   "oraculo": 25.966,
+   "acierto": 0.244,
+   "solape_50": 0.244,
+   "arrepentimiento": 4.062,
+   "dias": 365
+  },
+  "2": {
+   "captura": 0.944,
+   "ahorro": 58.184,
+   "ahorro_oraculo": 61.666,
+   "media": 88.555,
+   "elegido": 30.372,
+   "oraculo": 26.889,
+   "acierto": 0.268,
+   "solape_50": 0.638,
+   "arrepentimiento": 3.482,
+   "dias": 365
+  },
+  "3": {
+   "captura": 0.953,
+   "ahorro": 58.001,
+   "ahorro_oraculo": 60.833,
+   "media": 88.555,
+   "elegido": 30.554,
+   "oraculo": 27.723,
+   "acierto": 0.342,
+   "solape_50": 0.729,
+   "arrepentimiento": 2.831,
+   "dias": 365
+  },
+  "6": {
+   "captura": 0.959,
+   "ahorro": 54.788,
+   "ahorro_oraculo": 57.126,
+   "media": 88.555,
+   "elegido": 33.768,
+   "oraculo": 31.429,
+   "acierto": 0.559,
+   "solape_50": 0.888,
+   "arrepentimiento": 2.338,
+   "dias": 365
+  }
+ },
+ "por_horizonte": {
+  "1": {
+   "2": 0.935,
+   "3": 0.931,
+   "4": 0.93,
+   "5": 0.926,
+   "6": 0.921,
+   "7": 0.908
+  },
+  "2": {
+   "2": 0.944,
+   "3": 0.949,
+   "4": 0.943,
+   "5": 0.941,
+   "6": 0.936,
+   "7": 0.927
+  },
+  "3": {
+   "2": 0.953,
+   "3": 0.951,
+   "4": 0.951,
+   "5": 0.95,
+   "6": 0.947,
+   "7": 0.936
+  },
+  "6": {
+   "2": 0.959,
+   "3": 0.965,
+   "4": 0.96,
+   "5": 0.961,
+   "6": 0.957,
+   "7": 0.959
+  }
+ },
+ "modelos_d2": {
+  "lgbm_meteo": {
+   "1": {
+    "captura": 0.935,
+    "ahorro": 58.528,
+    "ahorro_oraculo": 62.59,
+    "media": 88.555,
+    "elegido": 30.028,
+    "oraculo": 25.966,
+    "acierto": 0.244,
+    "solape_50": 0.244,
+    "arrepentimiento": 4.062,
+    "dias": 365
+   },
+   "2": {
+    "captura": 0.944,
+    "ahorro": 58.184,
+    "ahorro_oraculo": 61.666,
+    "media": 88.555,
+    "elegido": 30.372,
+    "oraculo": 26.889,
+    "acierto": 0.268,
+    "solape_50": 0.638,
+    "arrepentimiento": 3.482,
+    "dias": 365
+   },
+   "3": {
+    "captura": 0.953,
+    "ahorro": 58.001,
+    "ahorro_oraculo": 60.833,
+    "media": 88.555,
+    "elegido": 30.554,
+    "oraculo": 27.723,
+    "acierto": 0.342,
+    "solape_50": 0.729,
+    "arrepentimiento": 2.831,
+    "dias": 365
+   },
+   "6": {
+    "captura": 0.959,
+    "ahorro": 54.788,
+    "ahorro_oraculo": 57.126,
+    "media": 88.555,
+    "elegido": 33.768,
+    "oraculo": 31.429,
+    "acierto": 0.559,
+    "solape_50": 0.888,
+    "arrepentimiento": 2.338,
+    "dias": 365
+   }
+  },
+  "lag7_weekly": {
+   "1": {
+    "captura": 0.906,
+    "ahorro": 56.724,
+    "ahorro_oraculo": 62.59,
+    "media": 88.555,
+    "elegido": 31.831,
+    "oraculo": 25.966,
+    "acierto": 0.214,
+    "solape_50": 0.214,
+    "arrepentimiento": 5.865,
+    "dias": 365
+   },
+   "2": {
+    "captura": 0.924,
+    "ahorro": 56.953,
+    "ahorro_oraculo": 61.666,
+    "media": 88.555,
+    "elegido": 31.603,
+    "oraculo": 26.889,
+    "acierto": 0.192,
+    "solape_50": 0.562,
+    "arrepentimiento": 4.714,
+    "dias": 365
+   },
+   "3": {
+    "captura": 0.934,
+    "ahorro": 56.796,
+    "ahorro_oraculo": 60.833,
+    "media": 88.555,
+    "elegido": 31.76,
+    "oraculo": 27.723,
+    "acierto": 0.238,
+    "solape_50": 0.641,
+    "arrepentimiento": 4.037,
+    "dias": 365
+   },
+   "6": {
+    "captura": 0.94,
+    "ahorro": 53.687,
+    "ahorro_oraculo": 57.126,
+    "media": 88.555,
+    "elegido": 34.868,
+    "oraculo": 31.429,
+    "acierto": 0.512,
+    "solape_50": 0.855,
+    "arrepentimiento": 3.439,
+    "dias": 365
+   }
+  },
+  "lasso_ar": {
+   "1": {
+    "captura": 0.929,
+    "ahorro": 58.176,
+    "ahorro_oraculo": 62.59,
+    "media": 88.555,
+    "elegido": 30.379,
+    "oraculo": 25.966,
+    "acierto": 0.225,
+    "solape_50": 0.225,
+    "arrepentimiento": 4.414,
+    "dias": 365
+   },
+   "2": {
+    "captura": 0.945,
+    "ahorro": 58.282,
+    "ahorro_oraculo": 61.666,
+    "media": 88.555,
+    "elegido": 30.273,
+    "oraculo": 26.889,
+    "acierto": 0.238,
+    "solape_50": 0.562,
+    "arrepentimiento": 3.384,
+    "dias": 365
+   },
+   "3": {
+    "captura": 0.948,
+    "ahorro": 57.656,
+    "ahorro_oraculo": 60.833,
+    "media": 88.555,
+    "elegido": 30.899,
+    "oraculo": 27.723,
+    "acierto": 0.244,
+    "solape_50": 0.636,
+    "arrepentimiento": 3.177,
+    "dias": 365
+   },
+   "6": {
+    "captura": 0.96,
+    "ahorro": 54.826,
+    "ahorro_oraculo": 57.126,
+    "media": 88.555,
+    "elegido": 33.729,
+    "oraculo": 31.429,
+    "acierto": 0.504,
+    "solape_50": 0.882,
+    "arrepentimiento": 2.3,
+    "dias": 365
+   }
+  },
+  "lgbm_direct": {
+   "1": {
+    "captura": 0.927,
+    "ahorro": 58.049,
+    "ahorro_oraculo": 62.59,
+    "media": 88.555,
+    "elegido": 30.506,
+    "oraculo": 25.966,
+    "acierto": 0.222,
+    "solape_50": 0.222,
+    "arrepentimiento": 4.541,
+    "dias": 365
+   },
+   "2": {
+    "captura": 0.935,
+    "ahorro": 57.65,
+    "ahorro_oraculo": 61.666,
+    "media": 88.555,
+    "elegido": 30.905,
+    "oraculo": 26.889,
+    "acierto": 0.258,
+    "solape_50": 0.608,
+    "arrepentimiento": 4.016,
+    "dias": 365
+   },
+   "3": {
+    "captura": 0.945,
+    "ahorro": 57.503,
+    "ahorro_oraculo": 60.833,
+    "media": 88.555,
+    "elegido": 31.052,
+    "oraculo": 27.723,
+    "acierto": 0.299,
+    "solape_50": 0.699,
+    "arrepentimiento": 3.329,
+    "dias": 365
+   },
+   "6": {
+    "captura": 0.951,
+    "ahorro": 54.348,
+    "ahorro_oraculo": 57.126,
+    "media": 88.555,
+    "elegido": 34.208,
+    "oraculo": 31.429,
+    "acierto": 0.556,
+    "solape_50": 0.874,
+    "arrepentimiento": 2.778,
+    "dias": 365
+   }
+  },
+  "persistence_last_day": {
+   "1": {
+    "captura": 0.902,
+    "ahorro": 56.473,
+    "ahorro_oraculo": 62.59,
+    "media": 88.555,
+    "elegido": 32.082,
+    "oraculo": 25.966,
+    "acierto": 0.271,
+    "solape_50": 0.271,
+    "arrepentimiento": 6.117,
+    "dias": 365
+   },
+   "2": {
+    "captura": 0.922,
+    "ahorro": 56.852,
+    "ahorro_oraculo": 61.666,
+    "media": 88.555,
+    "elegido": 31.703,
+    "oraculo": 26.889,
+    "acierto": 0.29,
+    "solape_50": 0.625,
+    "arrepentimiento": 4.814,
+    "dias": 365
+   },
+   "3": {
+    "captura": 0.933,
+    "ahorro": 56.77,
+    "ahorro_oraculo": 60.833,
+    "media": 88.555,
+    "elegido": 31.785,
+    "oraculo": 27.723,
+    "acierto": 0.323,
+    "solape_50": 0.732,
+    "arrepentimiento": 4.062,
+    "dias": 365
+   },
+   "6": {
+    "captura": 0.933,
+    "ahorro": 53.282,
+    "ahorro_oraculo": 57.126,
+    "media": 88.555,
+    "elegido": 35.273,
+    "oraculo": 31.429,
+    "acierto": 0.54,
+    "solape_50": 0.844,
+    "arrepentimiento": 3.844,
+    "dias": 365
+   }
+  }
+ },
+ "coche": {
+  "kwh": 40.0,
+  "horas": 6,
+  "ahorro_anual_eur": 800.0,
+  "ahorro_oraculo_anual_eur": 834.0,
+  "nota": "Solo precio mayorista (OMIE): sin peajes, cargos ni impuestos."
+ }
+}
