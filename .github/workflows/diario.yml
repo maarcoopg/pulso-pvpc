@@ -1,17 +1,20 @@
 name: Pronóstico diario
 
-# Cada día: descarga los datos ANTES del corte de las 14:00 (hora peninsular), espera al
-# corte, calcula el pronóstico D+2..D+7 con el PVPC estimado, regenera la web estática y lo
-# sube a main. Netlify despliega solo al recibir el push. Detalle en .github/diario.py.
+# Cada día: calcula el pronóstico D+2..D+7 con el PVPC estimado usando solo datos
+# descargados antes del corte de las 14:00 (hora peninsular), regenera la web estática y lo
+# sube a main. Netlify despliega solo al recibir el push. Detalle en .github/diario.py: la
+# ejecución se adapta a la hora a la que arranca de verdad (temprano: solo datos; a tiempo:
+# espera a OMIE y al corte; tarde: pronostica con lo guardado y luego refresca los datos).
 #
-# Horas en UTC (GitHub no admite zona horaria):
-# - 11:15 UTC = 12:15 en invierno / 13:15 en verano: espera a OMIE y al corte.
-# - 12:15 UTC: respaldo por si GitHub retrasa o se salta la primera. Si el pronóstico de hoy
-#   ya está guardado, no hace nada.
+# GitHub retrasa a veces los cron muchas horas, así que hay varios repartidos por el día y,
+# además, se puede lanzar desde fuera con workflow_dispatch (ver .github/DIARIO.md).
+# Horas en UTC (GitHub no admite zona horaria; en invierno Madrid = UTC+1):
 on:
   schedule:
-    - cron: "15 11 * * *"
-    - cron: "15 12 * * *"
+    - cron: "23 5 * * *"   # datos temprano
+    - cron: "15 11 * * *"  # pronóstico a tiempo
+    - cron: "15 12 * * *"  # respaldo
+    - cron: "47 15 * * *"  # respaldo tarde: pronostica con lo guardado y refresca datos
   # Ensayo sin publicar: en un PR que toque la automatización se ejecuta todo menos el push.
   pull_request:
     paths:
@@ -36,7 +39,7 @@ concurrency:
 jobs:
   pronostico:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 200
     env:
       PULSO_SITE_URL: https://pulso-pvpc.netlify.app
       TZ: Europe/Madrid
@@ -74,11 +77,11 @@ jobs:
         run: python .github/diario.py "$MODO"
 
       - name: Comprobar el pronóstico
-        if: steps.hecho.outputs.saltar != '1'
+        if: steps.hecho.outputs.saltar != '1' && env.PRONOSTICO == '1'
         run: python .github/comprobar_pronostico.py
 
       - name: Regenerar la web
-        if: steps.hecho.outputs.saltar != '1'
+        if: steps.hecho.outputs.saltar != '1' && env.PRONOSTICO == '1'
         run: python -m pulso.site
 
       - name: Subir a main
@@ -91,7 +94,11 @@ jobs:
             echo "Sin cambios."
             exit 0
           fi
-          git commit -m "Datos: pronóstico diario $FECHA"
+          if [ "$PRONOSTICO" = "1" ]; then
+            git commit -m "Datos: pronóstico diario $FECHA"
+          else
+            git commit -m "Datos: actualización previa al corte $FECHA"
+          fi
           base=$(git rev-parse HEAD~1)
           git fetch origin main
           # Si main ha cambiado código mientras se calculaba, lo subido sería de la versión

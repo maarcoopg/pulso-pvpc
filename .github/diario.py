@@ -1,22 +1,33 @@
 """Orquesta el pronóstico diario en GitHub Actions sin fugas de información.
 
-Regla clave: todo lo que entra en el pronóstico se descarga ANTES del corte de las 14:00
+Regla clave: lo que entra en el pronóstico de hoy se descargó ANTES del corte de las 14:00
 (hora peninsular). La ingesta sella la publicación de OMIE con la regla «13:00 del día
 anterior» aunque el fichero se descargue más tarde, así que si OMIE publicase con retraso
 y lo descargásemos después del corte, el dato se colaría como si hubiera estado a tiempo.
 
-Modos (primer argumento):
-- ``diario``: si aún no es la hora de corte, consulta OMIE cada 5 minutos hasta que publique
-  el día siguiente (o hasta 10 minutos antes del corte), descarga REData y Open-Meteo, espera
-  al corte y pronostica. Cada descarga tiene un plazo duro que acaba antes del corte: si se
-  pasa, el trabajo falla y no se publica nada (el checkout es efímero).
-  Si arranca tarde (GitHub retrasa a veces los cron) NO descarga nada: pronostica con lo que
-  ya estaba guardado en el repositorio, todo observado antes del corte. Sin el día siguiente
-  de OMIE, como en el backtest cuando OMIE no ha publicado.
-- ``ensayo``: prueba de tubería en los PR. Descarga todo y pronostica el último corte ya
-  pasado; el resultado no se publica.
+GitHub retrasa a menudo los cron varias horas, así que la ejecución se adapta a la hora a
+la que arranca realmente (primer argumento ``diario``):
 
-Escribe la fecha del pronóstico en ``$GITHUB_ENV`` (``FECHA``) para los pasos siguientes.
+- **temprano** (más de ``VENTANA`` antes del corte): descarga todas las fuentes con un plazo
+  duro antes del corte y termina sin pronosticar. Los datos se suben a main y la ejecución
+  siguiente (a tiempo o tarde) parte de ellos. No espera horas a que llegue el corte.
+- **a tiempo** (dentro de la ventana): consulta OMIE cada 5 minutos hasta que publique el
+  día siguiente (o hasta 10 minutos antes del corte), descarga REData y Open-Meteo, espera
+  al corte y pronostica.
+- **tarde** (ya pasado el corte, o casi): pronostica PRIMERO con lo que ya estaba guardado
+  (todo observado antes del corte) y DESPUÉS descarga todas las fuentes. Esas descargas no
+  entran en el pronóstico de hoy, pero dejan los datos al día para mañana: así unos cuantos
+  arranques tarde seguidos ya no congelan los datos.
+
+En cualquier modo, si una descarga con plazo no termina antes del corte, el trabajo falla y
+no se publica nada (el checkout es efímero).
+
+``ensayo`` es la prueba de tubería de los PR: descarga todo y pronostica el último corte ya
+pasado; el resultado no se publica.
+
+Escribe en ``$GITHUB_ENV`` ``FECHA`` (fecha de referencia) y ``PRONOSTICO`` (1 si se ha
+calculado un pronóstico, 0 si solo se han actualizado datos) para los pasos siguientes.
+``PULSO_AHORA`` (ISO 8601) sustituye a la hora actual al arrancar, solo para simulaciones.
 """
 
 from __future__ import annotations
@@ -32,10 +43,14 @@ MADRID = ZoneInfo("Europe/Madrid")
 CORTE = (14, 0)
 SONDEO = timedelta(minutes=5)
 MARGEN = timedelta(minutes=10)  # última consulta a OMIE como muy tarde 10 min antes del corte
+VENTANA = timedelta(hours=2, minutes=30)  # antes de esto, solo se actualizan datos
+FUENTES = ("omie", "redata", "meteo")
+
+_DESFASE = timedelta(0)
 
 
 def ahora() -> datetime:
-    return datetime.now(MADRID)
+    return datetime.now(MADRID) + _DESFASE
 
 
 def ejecutar(*args: str, obligatorio: bool = True, limite: datetime | None = None) -> int:
@@ -54,6 +69,12 @@ def ejecutar(*args: str, obligatorio: bool = True, limite: datetime | None = Non
     return codigo
 
 
+def descargar(fuente: str, limite: datetime | None = None) -> None:
+    # Cada fuente por separado: un fallo de REData no impide descargar Open-Meteo.
+    if ejecutar("pulso.ingest", "--sources", fuente, obligatorio=False, limite=limite):
+        print(f"::warning::{fuente} con errores; se sigue con lo disponible.", flush=True)
+
+
 def omie_manana_publicado(dia) -> bool:
     from pulso import config
     from pulso.ingest.storage import read_dataset
@@ -65,24 +86,33 @@ def omie_manana_publicado(dia) -> bool:
     return int((fechas == dia + timedelta(days=1)).sum()) >= 23
 
 
-def exportar_fecha(fecha: str) -> None:
+def exportar(**valores: str) -> None:
     destino = os.environ.get("GITHUB_ENV")
     if destino:
         with open(destino, "a", encoding="utf-8") as f:
-            f.write(f"FECHA={fecha}\n")
-    print(f"Fecha del pronóstico: {fecha}", flush=True)
+            for clave, valor in valores.items():
+                f.write(f"{clave}={valor}\n")
+    print(" · ".join(f"{k}={v}" for k, v in valores.items()), flush=True)
 
 
 def diario() -> None:
     inicio = ahora()
     hoy = inicio.date()
     corte = datetime(hoy.year, hoy.month, hoy.day, *CORTE, tzinfo=MADRID)
-    exportar_fecha(hoy.isoformat())
+    limite = corte - timedelta(minutes=1)
 
+    if inicio < corte - VENTANA:
+        exportar(FECHA=hoy.isoformat(), PRONOSTICO="0")
+        print(f"Temprano ({inicio:%H:%M}, corte {corte:%H:%M}): solo se actualizan datos; "
+              "el pronóstico lo hará una ejecución posterior.", flush=True)
+        for fuente in FUENTES:
+            descargar(fuente, limite=limite)
+        return
+
+    exportar(FECHA=hoy.isoformat(), PRONOSTICO="1")
     if inicio < corte - MARGEN:
         print(f"A tiempo: corte {corte:%H:%M}, ahora {inicio:%H:%M}.", flush=True)
         while True:
-            limite = corte - timedelta(minutes=1)
             ejecutar("pulso.ingest", "--sources", "omie", obligatorio=False, limite=limite)
             if omie_manana_publicado(hoy):
                 print("OMIE ya ha publicado mañana.", flush=True)
@@ -92,32 +122,38 @@ def diario() -> None:
                       "se pronostica sin ese día.", flush=True)
                 break
             time.sleep(SONDEO.total_seconds())
-        # Cada fuente por separado: un fallo de REData no impide descargar Open-Meteo.
         for fuente in ("redata", "meteo"):
-            if ejecutar("pulso.ingest", "--sources", fuente, obligatorio=False, limite=limite):
-                print(f"::warning::{fuente} con errores; se sigue con lo disponible.",
-                      flush=True)
-    else:
-        print(f"::warning::Arranque tarde ({inicio:%H:%M}, corte {corte:%H:%M}): no se "
-              "descarga nada; se pronostica con los datos ya guardados (observados antes "
-              "del corte).", flush=True)
+            descargar(fuente, limite=limite)
+        espera = (corte + timedelta(minutes=1) - ahora()).total_seconds()
+        if espera > 0:
+            print(f"Esperando al corte ({espera / 60:.0f} min)...", flush=True)
+            time.sleep(espera)
+        ejecutar("pulso.forecast", "--run-date", hoy.isoformat())
+        return
 
+    print(f"::warning::Arranque tarde ({inicio:%H:%M}, corte {corte:%H:%M}): se pronostica "
+          "con los datos ya guardados (observados antes del corte) y después se descargan "
+          "datos nuevos para mañana.", flush=True)
     espera = (corte + timedelta(minutes=1) - ahora()).total_seconds()
-    if espera > 0:
-        print(f"Esperando al corte ({espera / 60:.0f} min)...", flush=True)
+    if espera > 0:  # arranque entre corte - MARGEN y el corte
         time.sleep(espera)
     ejecutar("pulso.forecast", "--run-date", hoy.isoformat())
+    for fuente in FUENTES:
+        descargar(fuente)
 
 
 def ensayo() -> None:
     # Último corte ya pasado (hoy si son más de las 14:00, si no ayer).
     fecha = (ahora() - timedelta(hours=CORTE[0], minutes=CORTE[1] + 1)).date()
-    exportar_fecha(fecha.isoformat())
+    exportar(FECHA=fecha.isoformat(), PRONOSTICO="1")
     if ejecutar("pulso.ingest", obligatorio=False):
         print("::warning::La descarga terminó con errores; se sigue.", flush=True)
     ejecutar("pulso.forecast", "--run-date", fecha.isoformat())
 
 
 if __name__ == "__main__":
+    if os.environ.get("PULSO_AHORA"):
+        simulada = datetime.fromisoformat(os.environ["PULSO_AHORA"]).astimezone(MADRID)
+        _DESFASE = simulada - datetime.now(MADRID)
     modo = sys.argv[1] if len(sys.argv) > 1 else "diario"
     {"diario": diario, "ensayo": ensayo}[modo]()
