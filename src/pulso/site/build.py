@@ -114,9 +114,9 @@ def _leer_anyo(carpeta: Path, anyo: int, col: str) -> pd.DataFrame | None:
     for f in sorted(carpeta.glob(f"*_{anyo}.parquet")):
         try:
             df = pd.read_parquet(f, columns=["start_utc", col])
+            df["start_utc"] = pd.to_datetime(df["start_utc"], utc=True)
         except Exception:
             return None
-        df["start_utc"] = pd.to_datetime(df["start_utc"], utc=True)
         return df
     return None
 
@@ -137,6 +137,13 @@ def _estimado(origen: pd.DataFrame, dia, es_pvpc: bool) -> pd.DataFrame | None:
     if origen.empty or col not in origen.columns:
         return None
     return origen.loc[origen["target_date"] == dia, ["start_utc", col]].rename(columns={col: "v"})
+
+
+def _horas_del_dia(dia) -> list[pd.Timestamp]:
+    """Inicio UTC de cada hora del día local `dia` (23, 24 o 25 según el cambio de hora)."""
+    ini = pd.Timestamp(dia).tz_localize(TZ).tz_convert("UTC")
+    fin = pd.Timestamp(dia + timedelta(days=1)).tz_localize(TZ).tz_convert("UTC")
+    return list(pd.date_range(ini, fin, freq="h", inclusive="left"))
 
 
 def hoy_json(datos_dir: Path, pub: pd.DataFrame, fc: pd.DataFrame, run_date) -> dict | None:
@@ -165,7 +172,7 @@ def hoy_json(datos_dir: Path, pub: pd.DataFrame, fc: pd.DataFrame, run_date) -> 
             if df is None:
                 continue
             df = df.dropna(subset=["v"]).drop_duplicates("start_utc").sort_values("start_utc")
-            if len(df) >= 23:  # 23, 24 o 25 h según el cambio de hora
+            if df["start_utc"].tolist() == _horas_del_dia(d):  # día completo: 23, 24 o 25 h
                 dias.append((d, kind, fuente, df, es_pvpc))
                 break
     if not dias:

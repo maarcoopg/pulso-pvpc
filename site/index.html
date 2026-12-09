@@ -72,13 +72,14 @@
         <small id="hoy-max-h"></small></div>
     </div>
     <div class="p-cristal p-hoy-curva" style="--i:4">
-      <div class="p-hoy-curva-cab"><span id="hoy-dia">—</span><output id="hoy-lectura"></output></div>
+      <div class="p-hoy-curva-cab"><span id="hoy-dia">—</span><output id="hoy-lectura" aria-live="polite"></output></div>
       <div class="p-curva-caja">
-        <svg id="hoy-svg" class="p-curva" viewBox="0 0 480 150" preserveAspectRatio="none" role="img"
-          aria-label="Curva del precio de las 24 horas del día, con las horas baratas destacadas"></svg>
+        <svg id="hoy-svg" class="p-curva" viewBox="0 0 480 150" preserveAspectRatio="none" role="slider"
+          tabindex="0" aria-label="Precio por hora del día; flechas para recorrer las horas"
+          aria-describedby="hoy-lectura"></svg>
         <span class="p-hoy-punto" id="hoy-punto" hidden></span>
       </div>
-      <div class="p-curva-ejes" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <div class="p-curva-ejes" id="hoy-ejes" aria-hidden="true"></div>
       <p class="p-kicker p-sub">Horas baratas</p>
       <div id="hoy-baratas" class="p-chips"></div>
       <p class="p-nota" id="hoy-fuente"></p>

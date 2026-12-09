@@ -279,8 +279,11 @@ a:hover { text-decoration-color: currentColor; }
   vector-effect: non-scaling-stroke; }
 .p-curva .ahora { stroke: var(--latido); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .p-curva .guia { stroke: var(--tinta-2); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; }
-.p-curva-ejes { display: flex; justify-content: space-between; font: 0.66rem var(--mono); color: var(--nota);
-  margin-top: 0.25rem; }
+.p-curva-ejes { position: relative; height: 1rem; font: 0.66rem var(--mono); color: var(--nota); margin-top: 0.25rem; }
+.p-curva-ejes span { position: absolute; top: 0; transform: translateX(-50%); }
+.p-curva-ejes span:first-child { transform: none; }
+.p-curva-ejes span:last-child { transform: translateX(-100%); }
+.p-curva:focus-visible { outline: 2px solid var(--azul); outline-offset: 4px; border-radius: 0.3rem; }
 .p-hoy-punto { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
   background: var(--latido); pointer-events: none; animation: latido 2.4s ease-out infinite; }
 .p-curva-caja { position: relative; }

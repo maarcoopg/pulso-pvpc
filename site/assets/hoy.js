@@ -54,7 +54,8 @@
       ? {f: x => nf(3).format(x / 1000), u: '€/kWh', corto: '€/kWh'}
       : {f: x => nf(0).format(x), u: '€/MWh mayorista', corto: '€/MWh'};
   }
-  const hh = (dia, i) => i >= dia.hours.length ? '24' : dia.hours[i].label.slice(0, 2);
+  /* 'HH' de la hora i; en la hora repetida de octubre conserva (1ª)/(2ª). */
+  const hh = (dia, i) => i >= dia.hours.length ? '24' : dia.hours[i].label.replace(':00', '');
 
   function mount(el) {
     const nodo = document.getElementById('hoy-datos');
@@ -124,10 +125,9 @@
       // Textos de cabecera según el día que se ve
       $('hoy-dia').textContent = (esHoy ? 'Hoy, ' : '') + dia.label;
       $('hoy-ahora-k').textContent = i >= 0 ? 'Ahora · ' + hh(dia, i) + '–' + hh(dia, i + 1) + ' h' : 'Media del día';
-      if (!esHoy) {
-        $('hoy-lead').textContent = 'La web aún no tiene el precio de hoy: se muestra el último día disponible (' +
-          dia.label + ').';
-      }
+      $('hoy-lead').textContent = esHoy
+        ? 'Precio de cada hora de hoy, con la hora actual y las horas más baratas del día.'
+        : 'La web aún no tiene el precio de hoy: se muestra el último día disponible (' + dia.label + ').';
       $('hoy-fuente').textContent = 'Fuente: ' + dia.source + (dia.pvpc ? '. Término de energía sin impuestos.' : '.') +
         ' Barato, medio y caro comparan cada hora con el resto del día (tercios).';
 
@@ -150,6 +150,10 @@
 
       if (nuevoDia) {
         curva(dia, geo);
+        // Ejes con la duración real del día (23 o 25 h en los cambios de hora)
+        $('hoy-ejes').innerHTML = dia.hours.map((h, k) => /^(00|06|12|18):00$/.test(h.label)
+          ? '<span style="left:' + (k / n * 100).toFixed(2) + '%">' + h.label.slice(0, 2) + '</span>' : '')
+          .join('') + '<span style="left:100%">24</span>';
         $('hoy-baratas').innerHTML = tramosBaratos(dia).map(r => '<span class="p-chip">' + hh(dia, r.ini) + '–' +
           hh(dia, r.fin + 1) + ' h · ' + fmt.f(r.media) + '</span>').join('') || '<span class="p-nota">—</span>';
       }
@@ -175,6 +179,19 @@
       guia.setAttribute('x1', x); guia.setAttribute('x2', x); guia.style.opacity = '.6';
       lectura(k);
     });
+    let foco = -1;
+    svg.addEventListener('keydown', ev => {
+      if (!estado) return;
+      const n = estado.dia.hours.length, paso = {ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1}[ev.key];
+      if (ev.key === 'Home' || ev.key === 'End') foco = ev.key === 'Home' ? 0 : n - 1;
+      else if (paso) foco = Math.max(0, Math.min(n - 1, (foco < 0 ? estado.lect : foco) + paso));
+      else return;
+      ev.preventDefault();
+      const guia = svg.querySelector('.guia'), x = estado.geo.x(foco);
+      guia.setAttribute('x1', x); guia.setAttribute('x2', x); guia.style.opacity = '.6';
+      lectura(foco); svg.setAttribute('aria-valuetext', $('hoy-lectura').textContent);
+    });
+    svg.addEventListener('blur', () => { foco = -1; if (estado) { svg.querySelector('.guia').style.opacity = '0'; lectura(estado.lect); } });
     svg.addEventListener('pointerleave', () => {
       if (!estado) return;
       svg.querySelector('.guia').style.opacity = '0';

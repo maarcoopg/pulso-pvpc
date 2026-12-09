@@ -212,3 +212,18 @@ def test_panel_hoy_sin_datos_ingeridos_usa_el_pronostico(tmp_path, site):
     # el día del pronóstico no tiene ni PVPC ni OMIE ingeridos: se omite
     assert "2026-10-23" not in {d["date"] for d in ctx["hoy"]["days"]}
     assert all(not d["pvpc"] for d in ctx["hoy"]["days"])
+
+
+def test_panel_hoy_rechaza_dias_incompletos(tmp_path, site):
+    out = _salidas_sinteticas(tmp_path / "data" / "outputs", date(2026, 10, 25))
+    # 24 h en un día de 25 h (cambio de hora de octubre): incompleto, no se usa
+    _anual(tmp_path / "data" / "raw" / "redata_pvpc", "redata_pvpc", "pvpc_eur_mwh",
+           "2026-10-25", 150.0, horas=24)
+    ctx = build.construir(out, site)
+    assert "2026-10-25" not in {d["date"] for d in ctx["hoy"]["days"]}
+    _anual(tmp_path / "data" / "raw" / "redata_pvpc", "redata_pvpc", "pvpc_eur_mwh",
+           "2026-10-25", 150.0, horas=25)
+    ctx = build.construir(out, site)
+    hoy = ctx["hoy"]["days"][0]
+    assert hoy["date"] == "2026-10-25" and len(hoy["hours"]) == 25
+    assert [h["label"] for h in hoy["hours"]][2:4] == ["02:00 (1ª)", "02:00 (2ª)"]
