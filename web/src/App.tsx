@@ -22,7 +22,9 @@ const VISTAS: Vista[] = [
   {id: 'metodo', nombre: 'Método', corto: 'Método', icono: BookOpen, C: Metodo},
 ];
 
-const leerHash = () => decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio';
+const leerHash = () => {
+  try { return decodeURIComponent(location.hash.replace(/^#\/?/, '')) || 'inicio'; } catch { return 'inicio'; }
+};
 
 export default function App() {
   const [w, setW] = useState<Web | null>(null);

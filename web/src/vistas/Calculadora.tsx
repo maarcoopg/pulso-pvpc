@@ -87,7 +87,7 @@ export default function Calculadora({w}: {w: Web}) {
                 <motion.li key={r.dia} layout initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}}>
                   <span className="ct-dia"><b>{label(r.dia)}</b><small>{r.pvpc ? 'PVPC estimado' : 'mayorista'}</small></span>
                   <span className="ct-rango mono">{api!.rango_horas(r)}</span>
-                  <span className="ct-barras"><BarraH frac={r.coste_mejor / peor} color="var(--verde)" /><BarraH frac={1} color="var(--linea)" /></span>
+                  <span className="ct-barras"><BarraH frac={r.coste_mejor / peor} color="var(--verde)" /><BarraH frac={r.coste_peor / peor} color="var(--linea)" /></span>
                   <span className="ct-coste mono">{eur(r.coste_mejor)}<small>−{eur(r.ahorro_vs_medio)} vs media</small></span>
                 </motion.li>
               ))}

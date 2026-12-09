@@ -10,18 +10,22 @@ export default function Backtest({w}: {w: Web}) {
   const b = w.backtest!;
   const [h, setH] = useState(b.h0);
   const [m, setM] = useState(b.m0);
-  const [serie, setSerie] = useState<Serie | null>(null);
+  const [serie, setSerie] = useState<{clave: string; s: Serie} | null>(null);
+  const clave = `h${h}-${m}`;
   const [error, setError] = useState(false);
   useEffect(() => {
     let vivo = true; setError(false);
-    json<Serie>(`./data/backtest/h${h}-${m}.json`).then(s => vivo && setSerie(s)).catch(() => vivo && setError(true));
+    json<Serie>(`./data/backtest/${clave}.json`).then(s => vivo && setSerie({clave, s})).catch(() => vivo && setError(true));
     return () => { vivo = false; };
-  }, [h, m]);
-  const datos = useMemo(() => serie ? serie.y.map((y, i) => ({
-    ms: serie.t0 + (serie.dt ? serie.dt[i] : i) * 3600000, y, yhat: serie.yhat[i],
-    banda: serie.p10[i] !== null && serie.p90[i] !== null ? [serie.p10[i], serie.p90[i]] : null,
-  })) : [], [serie]);
-  const lunes = datos.filter(d => horaMadrid(d.ms) === '00' && new Date(d.ms).getUTCDay() !== 7)
+  }, [clave]);
+  // solo se pinta la serie de la selección actual (no la anterior mientras carga la nueva)
+  const actual = serie?.clave === clave ? serie.s : null;
+  const datos = useMemo(() => actual ? actual.y.map((y, i) => ({
+    ms: actual.t0 + (actual.dt ? actual.dt[i] : i) * 3600000, y, yhat: actual.yhat[i],
+    banda: actual.p10[i] !== null && actual.p90[i] !== null ? [actual.p10[i], actual.p90[i]] : null,
+  })) : [], [actual]);
+  // marcas a medianoche (Madrid), como mucho unas 8
+  const lunes = datos.filter(d => horaMadrid(d.ms) === '00')
     .filter((_, i, a) => a.length < 10 || i % Math.ceil(a.length / 8) === 0).map(d => d.ms);
   const st = b.stats[String(h)] as Record<string, {cov: number; mae: number}> & {cov_h: number};
   const im = b.meses.findIndex(x => x.id === m);
