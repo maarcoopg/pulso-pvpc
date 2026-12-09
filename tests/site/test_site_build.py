@@ -227,3 +227,24 @@ def test_panel_hoy_rechaza_dias_incompletos(tmp_path, site):
     hoy = ctx["hoy"]["days"][0]
     assert hoy["date"] == "2026-10-25" and len(hoy["hours"]) == 25
     assert [h["label"] for h in hoy["hours"]][2:4] == ["02:00 (1ª)", "02:00 (2ª)"]
+
+
+def test_seccion_oraculo_y_menu(tmp_path, site):
+    out = _salidas_sinteticas(tmp_path / "outputs", date(2026, 12, 1))
+    build.construir(out, site)
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'id="oraculo"' not in html and 'href="#ahorro"' not in html
+    assert "04 · Mapa" not in html and "03 · Mapa" in html
+    fila = {"captura": 0.95, "ahorro": 58.0, "ahorro_oraculo": 61.0, "media": 88.0, "elegido": 30.0,
+            "oraculo": 27.0, "acierto": 0.34, "solape_50": 0.7, "arrepentimiento": 2.8, "dias": 365}
+    (out / "ahorro_oraculo.json").write_text(json.dumps({
+        "periodo": {"inicio": "2025-11-27", "fin": "2026-12-01"}, "modelo": "lgbm_meteo",
+        "titular": {"3": fila}, "por_horizonte": {"3": {"2": 0.95}},
+        "modelos_d2": {"lgbm_meteo": {"3": fila}},
+        "coche": {"kwh": 40.0, "horas": 6, "ahorro_anual_eur": 800.0,
+                  "ahorro_oraculo_anual_eur": 834.0},
+    }), encoding="utf-8")
+    build.construir(out, site)
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'id="oraculo"' in html and 'href="#ahorro"' in html and "04 · Mapa" in html
+    assert "95,0<small>%</small>" in html and "800</span> €" in html

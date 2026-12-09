@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from pulso.site.datos import (
+    MODELOS,
     PRESETS,
     REFERENCIA,
     Entradas,
@@ -72,7 +73,7 @@ def _fila_dia(d, df: pd.DataFrame, etiqueta: str, estimado: bool) -> str:
     if estimado and baratas[["yhat_p10", "yhat_p90"]].notna().all(axis=None):
         sub = (f"media · esas horas {num(baratas['yhat_p10'].mean(), 0)}–"
                f"{num(baratas['yhat_p90'].mean(), 0)}")  # fmt: skip
-    return (f'<li class="p-dia"><div class="d">{fecha_corta(d)}<i>{etiqueta}</i></div>'
+    return (f'<li class="p-dia p-cristal p-revela"><div class="d">{fecha_corta(d)}<i>{etiqueta}</i></div>'
             f'<div class="p-chips">{chips}</div>'
             f'<div class="m">{num(df["yhat"].mean(), 0)}<span>{sub}</span></div></li>')  # fmt: skip
 
@@ -142,16 +143,19 @@ def contexto(ent: Entradas, pub: pd.DataFrame, fc: pd.DataFrame, contrato: dict)
         mae_m = float(glob.loc[principal_bt, "mae"])
         mae_r = float(glob.loc[REFERENCIA, "mae"])
         n = int(glob.loc[principal_bt, "n"])
-        c["cifra"] = f"{num(skill * 100)}<small>%</small>"
+        c["cifra"] = (f'<span data-cuenta="{skill * 100:.1f}" data-dec="1">{num(skill * 100)}</span>'
+                      "<small>%</small>")  # fmt: skip
         c["cifra_txt"] = f"{num(skill * 100)} %"
         c["titular"] = ("menos error que la <em>referencia de persistencia</em>: repetir el último "
                         "día de precios publicado, el benchmark más difícil de batir a corto plazo.")  # fmt: skip
         periodo_t = f"{num(dias_test, 0)} días" if dias_test else "el periodo"
         c["stats"] = (
-            f'<div class="p-stat"><b>{num(mae_m)}</b><span>€/MWh de error medio (D+2…D+7)</span></div>'
-            f'<div class="p-stat"><b>{num(mae_r)}</b><span>€/MWh la referencia de persistencia</span></div>'
-            f'<div class="p-stat"><b>{num(n, 0)}</b><span>horas pronosticadas en {periodo_t} de test'
-            "</span></div>"
+            f'<div class="p-stat p-cristal p-revela"><b data-cuenta="{mae_m:.1f}" data-dec="1">'
+            f"{num(mae_m)}</b><span>€/MWh de error medio (D+2…D+7)</span></div>"
+            f'<div class="p-stat p-cristal p-revela"><b data-cuenta="{mae_r:.1f}" data-dec="1">'
+            f"{num(mae_r)}</b><span>€/MWh la referencia de persistencia</span></div>"
+            f'<div class="p-stat p-cristal p-revela"><b data-cuenta="{n}" data-dec="0">{num(n, 0)}</b>'
+            f"<span>horas pronosticadas en {periodo_t} de test</span></div>"
         )  # fmt: skip
     else:
         c["cifra"], c["cifra_txt"], c["titular"], c["stats"] = "—", "", "Backtest aún no disponible.", ""
@@ -223,8 +227,11 @@ def contexto(ent: Entradas, pub: pd.DataFrame, fc: pd.DataFrame, contrato: dict)
     if resumen is not None:
         hz = resumen[(resumen["dimension"] == "horizon") & (resumen["model"] == principal_bt)].copy()
         hz["h"] = hz["value"].astype(int)
+        tope = max(float(hz["skill"].abs().max() or 0), 1e-9)
         c["skill"] = "".join(
-            f'<div><b>{"+" if r.skill > 0 else ""}{num(r.skill * 100, 0)}%</b><span>D+{r.h}</span></div>'
+            f'<div class="p-barra" style="--v:{max(abs(r.skill) / tope, 0.04):.3f}">'
+            f'<b>{"+" if r.skill > 0 else ""}{num(r.skill * 100, 0)}%</b><i{" class=neg" if r.skill < 0 else ""}></i>'
+            f"<span>D+{r.h}</span></div>"
             for r in hz.sort_values("h").itertuples()
         )
 
@@ -384,6 +391,87 @@ def _hoy(c: dict) -> str:
 </section>"""
 
 
+def _pct(x) -> str:
+    return "—" if x is None else f"{num(x * 100, 1)} %"
+
+
+def _oraculo(c: dict) -> str:
+    """03 · Ahorro frente al oráculo (datos de data/outputs/ahorro_oraculo.json)."""
+    o = c.get("oraculo")
+    if not o or not o.get("titular", {}).get("3"):
+        return ""
+    t = o["titular"]["3"]
+    modelos = {m: {"nombre": MODELOS.get(m, (m,))[0], "k": v} for m, v in o["modelos_d2"].items()}
+    datos = {"titular": o["titular"], "por_horizonte": o["por_horizonte"], "modelos": modelos}
+    js = json.dumps(datos, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    coche = o.get("coche") or {}
+    ks = "".join(
+        f'<button type="button" class="p-seg" data-k="{k}" aria-pressed="{"true" if k == "3" else "false"}">'
+        f"{k} h</button>" for k in ("1", "2", "3", "6") if o["titular"].get(k)
+    )
+    try:
+        ini = fecha_larga(pd.Timestamp(o["periodo"]["inicio"]).date())
+        fin = fecha_larga(pd.Timestamp(o["periodo"]["fin"]).date())
+        periodo = f"del {ini} al {fin}"
+    except (KeyError, TypeError, ValueError):
+        periodo = "en el año de test"
+    euros = coche.get("ahorro_anual_eur")
+    coche_html = (
+        f'<div class="p-cristal p-revela p-or-coche"><span>Coche eléctrico · {num(coche.get("kwh"), 0)} kWh '
+        f'en {coche.get("horas")} h cada día</span><b><span data-cuenta="{euros:.0f}" data-dec="0">'
+        f'{num(euros, 0)}</span> €<small>/año</small></b><span>de ahorro frente a cargar sin mirar el precio, '
+        f'de {num(coche.get("ahorro_oraculo_anual_eur"), 0)} € posibles. Solo precio mayorista, sin peajes '
+        "ni impuestos.</span></div>"
+        if euros is not None else ""
+    )  # fmt: skip
+    return f"""
+<section class="p-sec" id="ahorro" aria-labelledby="ahorro-t">
+  {_seccion("ahorro", "03 · Ahorro frente al oráculo",
+            "¿Cuánto del ahorro posible se queda quien sigue el pronóstico?",
+            "Cada día del año de test se elige el bloque de horas más barato según el pronóstico "
+            "a 2 días y se paga su precio real. Se compara con un oráculo que conoce de antemano el "
+            "precio real y con consumir sin planificar (precio medio del día).")}
+  <div class="p-or" id="oraculo">
+    <div class="p-campo"><span id="or-k-l">Horas seguidas de consumo</span>
+      <div class="p-segs" role="group" aria-labelledby="or-k-l">{ks}</div></div>
+    <div class="p-or-rejilla">
+      <div class="p-cristal p-revela p-or-anillo">
+        <svg class="p-anillo" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+          <circle class="pista" cx="60" cy="60" r="52" pathLength="100"/>
+          <circle class="valor" cx="60" cy="60" r="52" pathLength="100"
+            style="stroke-dashoffset:{100 - t["captura"] * 100:.1f}"/>
+        </svg>
+        <div class="p-anillo-txt"><span class="k">Pulso captura</span>
+          <b id="or-captura">{num(t["captura"] * 100, 1)}<small>%</small></b>
+          <span class="u">del ahorro del oráculo</span></div>
+      </div>
+      <div class="p-or-cifras">
+        <div class="p-cristal p-revela p-hoy-cifra"><span>Ahorro medio</span>
+          <b id="or-ahorro">{num(t["ahorro"], 1)}</b><small id="or-ahorro-h">€/MWh de {num(t["ahorro_oraculo"], 1)} posibles</small></div>
+        <div class="p-cristal p-revela p-hoy-cifra"><span>Días con el bloque exacto</span>
+          <b id="or-acierto">{_pct(t["acierto"])}</b><small id="or-solape">solapado ≥ 50 %: {_pct(t["solape_50"])}</small></div>
+        <div class="p-cristal p-revela p-hoy-cifra"><span>Se deja sin aprovechar</span>
+          <b id="or-arrep">{num(t["arrepentimiento"], 1)}</b><small>€/MWh al día frente al oráculo</small></div>
+      </div>
+      <div class="p-cristal p-revela p-or-modelos">
+        <p class="p-kicker">Dinero sin aprovechar frente al oráculo (€/MWh, menos es mejor)</p>
+        <ul id="or-barras" class="p-hbarras"></ul>
+      </div>
+      <div class="p-cristal p-revela p-or-horiz">
+        <p class="p-kicker">Captura según la antelación</p>
+        <div id="or-horiz" class="p-skill"></div>
+      </div>
+      {coche_html}
+    </div>
+    <p class="p-nota">Captura = (media del día − bloque elegido) / (media del día − bloque del
+    oráculo), sumando todos los días del test ({periodo}). Las horas baratas siguen un patrón diario
+    muy marcado, así que hasta repetir el día anterior captura más del 90 %: lo que distingue a un
+    modelo es cuánto deja sin aprovechar. Precio mayorista de OMIE, sin peajes ni impuestos.</p>
+    <script type="application/json" id="or-datos">{js}</script>
+  </div>
+</section>"""
+
+
 def render(c: dict) -> str:
     url = c.get("url") or ""
     og_img = f"{url}/assets/og.png" if url else "assets/og.png"
@@ -392,7 +480,8 @@ def render(c: dict) -> str:
     avisos = "".join(f'<div class="p-aviso">{escape(m)}</div>' for m in c["avisos"])
     tema = json.dumps(c["tema"], separators=(",", ":"))
     filas = (f'<p class="p-kicker p-sub">Las 3 horas más baratas de cada día</p>'
-             f'<ul class="p-dias">{c["filas"]}</ul>{c["nota_rank"]}' if c["filas"] else "")  # fmt: skip
+             f'<ul class="p-dias p-dias-tarjetas">{c["filas"]}</ul>{c["nota_rank"]}'
+             if c["filas"] else "")  # fmt: skip
     gris = ('<p class="p-nota">Las casillas grises son horas sin precio: no cuentan como caras '
             "ni entran en el reparto de tercios.</p>" if c["mapa_gris"] else "")  # fmt: skip
     if c["figs"].get("precision"):
@@ -407,6 +496,13 @@ def render(c: dict) -> str:
         precision = ('<p class="p-nota">Aún no hay resultados de backtest '
                      "(<code>data/outputs/backtest_summary.csv</code>).</p>")  # fmt: skip
     corte = escape(c["corte"])
+    n = 4 if c.get("oraculo") else 3
+    c["n_mapa"], c["n_prec"], c["n_bt"], c["n_met"] = (f"{i:02d}" for i in range(n, n + 4))
+    enlaces = [("hoy", "Hoy"), ("proximos", "Próximos días"), ("calculadora", "Calculadora"),
+               ("ahorro", "Ahorro"), ("mapa", "Mapa"), ("precision", "Precisión"),
+               ("backtest", "Backtest"), ("metodologia", "Método")]  # fmt: skip
+    presentes = {"hoy": bool(c.get("hoy")), "ahorro": bool(c.get("oraculo"))}
+    nav = "".join(f'<li><a href="#{i}">{t}</a></li>' for i, t in enlaces if presentes.get(i, True))
     return f"""<!doctype html>
 <html lang="es">
 <head>
@@ -432,32 +528,48 @@ def render(c: dict) -> str:
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FUENTES}">
 <link rel="stylesheet" href="assets/pulso.css">
+<script>document.documentElement.classList.add('js')</script>
 <link rel="preload" as="fetch" href="data/forecast.json" crossorigin>
 </head>
 <body>
 <a class="p-saltar" href="#contenido">Saltar al contenido</a>
+<header class="p-nav">
+  <a class="p-nav-marca" href="#contenido"><span class="dot" aria-hidden="true"></span>Pulso PVPC</a>
+  <nav aria-label="Secciones"><ul>{nav}</ul></nav>
+</header>
 <main id="contenido" class="p-pagina">
 
 <section class="p-hero" aria-label="Resumen">
-  <p class="p-marca"><span class="dot" aria-hidden="true"></span>Pulso PVPC</p>
-  <h1 class="p-h1"><span class="p-cifra">{c["cifra"]}</span>
-  <span class="p-titular">{c["titular"]}</span></h1>
-  <p class="p-lead">Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista,
-  con las horas más baratas de cada día, validado con un backtest de un año sin información
-  futura.</p>
-  {c["pulso"]}
-  <div class="p-stats">{c["stats"]}</div>
-  <p class="p-meta">{c["actualizado"]}</p>
-  <p class="p-meta">Versión 2 · incorpora la previsión de viento, radiación solar y temperatura
-  (ECMWF vía Open-Meteo) tal como estaba disponible el día del pronóstico. El último día (D+7)
-  queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
+  <div class="p-hero-txt">
+    <p class="p-kicker">Pronóstico del precio de la luz · España</p>
+    <h1 class="p-h1"><span class="p-cifra">{c["cifra"]}</span>
+    <span class="p-titular">{c["titular"]}</span></h1>
+    <p class="p-lead">Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista,
+    con las horas más baratas de cada día, validado con un backtest de un año sin información
+    futura.</p>
+  </div>
+  <div class="p-hero-panel">
+    <div class="p-cristal p-revela p-hero-pulso">
+      <p class="p-kicker">Precio de mañana y próximos días</p>
+      {c["pulso"]}
+    </div>
+    <div class="p-stats">{c["stats"]}</div>
+  </div>
+  <div class="p-hero-meta">
+    <p class="p-meta">{c["actualizado"]}</p>
+    <p class="p-meta">Versión 2 · incorpora la previsión de viento, radiación solar y temperatura
+    (ECMWF vía Open-Meteo) tal como estaba disponible el día del pronóstico. El último día (D+7)
+    queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
+  </div>
 </section>
 {avisos}
 {_hoy(c)}
 
 <section class="p-sec" id="proximos" aria-labelledby="proximos-t">
   {_seccion("proximos", "01 · Próximos días", c["titulo_2"], c["lead_2"])}
+  <div class="p-cristal p-revela p-tarjeta">
   {_grafico(c, "proximos", "Precio publicado de mañana y pronóstico horario a 2–7 días con su franja", 290)}
+  </div>
   {filas}
 </section>
 
@@ -467,59 +579,63 @@ def render(c: dict) -> str:
             "Elige un aparato (o tu propio consumo), cuántas horas seguidas necesita y el día. La "
             "calculadora busca el bloque de horas más barato y lo compara con el precio medio del "
             "día y con el peor bloque.")}
-  {_calculadora(c)}
+  <div class="p-cristal p-revela p-tarjeta">{_calculadora(c)}</div>
 </section>
+{_oraculo(c)}
 
 <section class="p-sec" id="mapa" aria-labelledby="mapa-t">
-  {_seccion("mapa", "03 · Mapa de la semana", "Horas baratas y caras de la semana.",
+  {_seccion("mapa", f"{c['n_mapa']} · Mapa de la semana", "Horas baratas y caras de la semana.",
             "Cada casilla es una hora. El color compara con el resto de la semana: un tercio de "
             "las horas es barato, otro medio y otro caro. El punto marca las 3 horas más baratas "
             "de cada día.")}
+  <div class="p-cristal p-revela p-tarjeta">
   <div class="p-leyenda"><span><i class="barato"></i>Barato</span><span><i class="medio"></i>Medio</span>
     <span><i class="caro"></i>Caro</span><span><i class="marca"></i>3 más baratas del día</span></div>
   {gris}
   {_grafico(c, "mapa", "Mapa de calor de precios por hora y día de la semana", 520)}
+  </div>
 </section>
 
 <section class="p-sec" id="precision" aria-labelledby="precision-t">
-  {_seccion("precision", "04 · Precisión", "Comparación con dos referencias y un modelo académico.")}
+  {_seccion("precision", f"{c['n_prec']} · Precisión", "Comparación con dos referencias y un modelo académico.")}
   <div class="p-rivales">
-    <div class="p-rival"><b>Referencia semanal</b>Repite el mismo día de la semana anterior.
+    <div class="p-rival p-cristal p-revela"><b>Referencia semanal</b>Repite el mismo día de la semana anterior.
       <br><code>lag-7</code></div>
-    <div class="p-rival"><b>Referencia de persistencia</b>Repite el último día de precios ya
+    <div class="p-rival p-cristal p-revela"><b>Referencia de persistencia</b>Repite el último día de precios ya
       publicado.<br><code>persistencia</code></div>
   </div>
   <p class="p-lead">Un modelo solo aporta valor si mejora a estas referencias. Se compara además con
   un <b>LASSO autorregresivo (inspirado en LEAR)</b>, referencia académica del sector, y con el
   <b>LightGBM de Pulso</b>, entrenado por horizonte, en sus dos versiones: con previsión
   meteorológica (v2, la actual) y sin ella (v1). Cuanto más baja la línea, menor error.</p>
-  {precision}
+  <div class="p-cristal p-revela p-tarjeta">{precision}</div>
 </section>
 
 <section class="p-sec" id="backtest" aria-labelledby="backtest-t">
-  {_seccion("backtest", "05 · Pronóstico frente a realidad", "Backtest de un año, hora a hora.",
+  {_seccion("backtest", f"{c['n_bt']} · Pronóstico frente a realidad", "Backtest de un año, hora a hora.",
             f"Cada día de test, el modelo solo vio lo publicado antes de las {corte} y predijo "
             "los días siguientes. Elige con cuántos días de antelación y qué mes ver.")}
-  {_backtest(c)}
-  {c["nota_cobertura"]}
+  <div class="p-cristal p-revela p-tarjeta">{_backtest(c)}
+  {c["nota_cobertura"]}</div>
 </section>
 
 <section class="p-sec" id="metodologia" aria-labelledby="metodologia-t">
-  {_seccion("metodologia", "06 · Metodología y límites", "Método, alcance y limitaciones.")}
-  <ul class="p-lista">
-    <li><b>Backtest walk-forward «as-of»</b> {c["periodo"]}: cada día se reconstruye solo con los
-    datos que estaban publicados a las {corte}, se reentrena cada 28 días y los hiperparámetros se
-    fijaron antes del año de test, sin mirarlo.</li>
-    <li><b>Qué predice:</b> el precio horario del mercado diario español (OMIE, €/MWh) de D+2 a
-    D+7. D+1 no se predice: se muestra el precio publicado por OMIE cuando ya está completo a la
-    hora del corte.</li>
-    <li><b>Meteorología sin trampa.</b> Viento, sol y temperatura entran como la previsión que
-    existía al corte (corridas anteriores de ECMWF), nunca como lo que pasó después. A D+7 esa
-    previsión aún no está publicada, así que ese día depende casi solo del histórico de precios.</li>
-    <li><b>No es una factura ni una recomendación.</b> El PVPC añade peajes, cargos, impuestos y una
-    parte ligada a futuros. Las gráficas muestran el precio mayorista; la calculadora usa un PVPC
-    estimado a partir de él y solo el término de energía (sin potencia, alquiler de contador ni
-    bono social). 100 €/MWh = 0,10 €/kWh.</li>
+  {_seccion("metodologia", f"{c['n_met']} · Metodología y límites", "Método, alcance y limitaciones.")}
+  <ul class="p-metodo">
+    <li class="p-cristal p-revela"><b>Backtest walk-forward «as-of»</b> {c["periodo"]}: cada día se
+    reconstruye solo con los datos que estaban publicados a las {corte}, se reentrena cada 28 días y
+    los hiperparámetros se fijaron antes del año de test, sin mirarlo.</li>
+    <li class="p-cristal p-revela"><b>Qué predice:</b> el precio horario del mercado diario español
+    (OMIE, €/MWh) de D+2 a D+7. D+1 no se predice: se muestra el precio publicado por OMIE cuando ya
+    está completo a la hora del corte.</li>
+    <li class="p-cristal p-revela"><b>Meteorología sin trampa.</b> Viento, sol y temperatura entran
+    como la previsión que existía al corte (corridas anteriores de ECMWF), nunca como lo que pasó
+    después. A D+7 esa previsión aún no está publicada, así que ese día depende casi solo del
+    histórico de precios.</li>
+    <li class="p-cristal p-revela"><b>No es una factura ni una recomendación.</b> El PVPC añade
+    peajes, cargos, impuestos y una parte ligada a futuros. Las gráficas muestran el precio
+    mayorista; la calculadora usa un PVPC estimado a partir de él y solo el término de energía (sin
+    potencia, alquiler de contador ni bono social). 100 €/MWh = 0,10 €/kWh.</li>
   </ul>
   <p class="p-kicker p-sub">Fuentes</p>
   <ul class="p-lista">
@@ -541,6 +657,7 @@ rel="noopener">LinkedIn</a> · Python, LightGBM, Plotly</footer>
 <script src="{PLOTLY_JS}" integrity="{PLOTLY_SRI}" crossorigin="anonymous" defer></script>
 <script defer src="assets/ahorro.js"></script>
 <script defer src="assets/hoy.js"></script>
+<script defer src="assets/panel.js"></script>
 <script>{_JS.replace("__TEMA__", tema)}</script>
 </body>
 </html>

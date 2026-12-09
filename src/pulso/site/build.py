@@ -265,6 +265,13 @@ def construir(outputs: Path, salida: Path, url: str | None = None) -> dict:
     if bt:
         figs["backtest"] = _escribir_fig(salida, "backtest", bt.pop("fig"))
     ctx["figs"] = figs
+    oraculo = outputs / "ahorro_oraculo.json"
+    ctx["oraculo"] = None
+    if oraculo.exists():
+        try:
+            ctx["oraculo"] = json.loads(oraculo.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            ctx["avisos"].append("No se pudo leer ahorro_oraculo.json; se omite esa sección.")
     ctx["backtest"] = bt
     ctx["url"] = (url or "").rstrip("/")
     ctx["tema"] = figuras.mapa_tema()
