@@ -1,7 +1,11 @@
-# Netlify publica site/ tal cual: la web la genera `python -m pulso.site` (y se commitea).
+# site/data/*.json lo genera cada día `python -m pulso.site` (y se commitea); Netlify compila
+# la app React de web/ dentro de site/ (index.html + app/) y publica la carpeta.
 [build]
   publish = "site"
-  command = ""
+  command = "cd web && npm ci && npm run build"
+
+[build.environment]
+  NODE_VERSION = "22"
 
 [[headers]]
   for = "/*"
@@ -32,6 +36,12 @@
   for = "/data/backtest/*"
   [headers.values]
     Cache-Control = "public, max-age=86400"
+
+# JS/CSS de la app con hash en el nombre: caché larga.
+[[headers]]
+  for = "/app/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 
 # CSS/JS/imágenes sin hash en el nombre: un día de caché como máximo.
 [[headers]]

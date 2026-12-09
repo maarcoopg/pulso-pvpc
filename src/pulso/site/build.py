@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pulso.site import figuras, pagina
+from pulso.site import web
 from pulso.site.datos import (
     IMPUESTO_ELECTRICO,
     IVA,
@@ -25,13 +25,12 @@ from pulso.site.datos import (
     hora_local,
     mes_legible,
     modelo_principal,
-    num,
 )
 
 RAIZ = Path(__file__).resolve().parents[3]
 FORECAST_JSON = Path("data") / "forecast.json"
 BACKTEST_DIR = Path("data") / "backtest"
-FIGS_DIR = Path("data") / "figs"
+WEB_JSON = Path("data") / "web.json"
 
 
 def _iso(t) -> str:
@@ -185,8 +184,25 @@ def hoy_json(datos_dir: Path, pub: pd.DataFrame, fc: pd.DataFrame, run_date) -> 
     } for d, kind, fuente, df, es_pvpc in dias]}  # fmt: skip
 
 
+def _r(s: pd.Series, dec: int = 2) -> list:
+    return [None if pd.isna(v) else round(float(v), dec) for v in s]
+
+
+def serie_backtest(df: pd.DataFrame) -> dict:
+    """Datos compactos de un horizonte x mes: instante UTC inicial (ms), desfases en horas
+    solo si hay huecos, y valores con un decimal."""
+    t = pd.to_datetime(df["start_utc"], utc=True)
+    horas = ((t - t.iloc[0]) / pd.Timedelta(hours=1)).round().astype(int).tolist()
+    out = {"t0": int(t.iloc[0].value // 1_000_000)}
+    if horas != list(range(len(horas))):
+        out["dt"] = horas
+    for k, c in (("y", "y"), ("yhat", "yhat"), ("p10", "yhat_p10"), ("p90", "yhat_p90")):
+        out[k] = _r(df[c], 1)
+    return out
+
+
 def explorador_backtest(ent: Entradas, salida: Path) -> dict | None:
-    """Escribe un JSON por antelación x mes (meses completos); devuelve el índice de la página."""
+    """Escribe un JSON por antelación x mes (meses completos); devuelve el índice para la web."""
     preds = ent.preds
     if preds is None or preds.empty:
         return None
@@ -201,81 +217,70 @@ def explorador_backtest(ent: Entradas, salida: Path) -> dict | None:
     stats: dict[str, dict] = {}
     for h in horizontes:
         todo_h = preds[preds["horizon"] == h]
-        st = {"cov_h": num(cobertura(todo_h) * 100, 0)}
+        st = {"cov_h": _f(cobertura(todo_h) * 100, 0)}
         for m in meses_sel:
             sub = todo_h[todo_h["mes"] == m]
             if sub.empty:
                 continue
-            datos = figuras.serie_backtest(sub)
-            datos["ticks"] = figuras.ticks_lunes(sub)
             (destino / f"h{h}-{m}.json").write_text(
-                json.dumps(datos, separators=(",", ":")), encoding="utf-8"
+                json.dumps(serie_backtest(sub), separators=(",", ":")), encoding="utf-8"
             )
-            st[m] = {"cov": num(cobertura(sub) * 100, 0),
-                     "mae": num((sub["y"] - sub["yhat"]).abs().mean())}  # fmt: skip
+            st[m] = {"cov": _f(cobertura(sub) * 100, 0),
+                     "mae": _f((sub["y"] - sub["yhat"]).abs().mean(), 1)}  # fmt: skip
         stats[str(h)] = st
-    h0, m0 = horizontes[0], meses_sel[-1]
-    defecto = preds[(preds["horizon"] == h0) & (preds["mes"] == m0)]
     return {
         "horizontes": horizontes,
         "meses": [{"id": m, "label": mes_legible(m)} for m in meses_sel],
-        "stats": stats,
-        "h0": h0,
-        "m0": m0,
-        # Plantilla sin datos: el JS pone x/y del JSON horizonte x mes elegido.
-        "fig": figuras.pronostico_vs_real(defecto.iloc[:0]),
-    }
+        "stats": stats, "h0": horizontes[0], "m0": meses_sel[-1],
+    }  # fmt: skip
 
 
-def _escribir_fig(salida: Path, nombre: str, fig) -> str:
-    rel = FIGS_DIR / f"{nombre}.json"
-    (salida / rel).write_text(json.dumps(figuras.a_json(fig), separators=(",", ":"),
-                                         ensure_ascii=False), encoding="utf-8")  # fmt: skip
-    return rel.as_posix()
+def _oraculo(outputs: Path, avisos: list[str]) -> dict | None:
+    path = outputs / "ahorro_oraculo.json"
+    if not path.exists():
+        return None
+    try:
+        o = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        avisos.append("No se pudo leer ahorro_oraculo.json; se omite esa sección.")
+        return None
+    t = (o.get("titular") or {}).get("3") or {}
+    claves = ("captura", "ahorro", "ahorro_oraculo", "arrepentimiento")
+    # sin ahorro posible (p. ej. precios planos) no hay captura que mostrar
+    return o if all(isinstance(t.get(c), (int, float)) for c in claves) else None
 
 
 def construir(outputs: Path, salida: Path, url: str | None = None) -> dict:
-    """Genera index.html, data/*.json y copia los recursos estáticos. Devuelve el contexto."""
+    """Escribe site/data/*.json (los lee la app React de web/) y el favicon. Devuelve web.json."""
     ent = cargar(outputs)
     pub, fc = separar(ent)
-    (salida / FIGS_DIR).mkdir(parents=True, exist_ok=True)
+    (salida / "data").mkdir(parents=True, exist_ok=True)
     (salida / "assets").mkdir(parents=True, exist_ok=True)
+    viejas = salida / "data" / "figs"  # figuras Plotly de la web anterior
+    if viejas.exists():
+        shutil.rmtree(viejas)
 
     contrato = forecast_json(ent, pub, fc)
     (salida / FORECAST_JSON).write_text(
         json.dumps(contrato, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
-    ctx = pagina.contexto(ent, pub, fc, contrato)
-    # data/outputs -> data: el panel «Hoy en la luz» lee el precio real ya ingerido
-    ctx["hoy"] = hoy_json(outputs.parent, pub, fc, pd.Timestamp(contrato["run_date"]).date())
-    figs = {}
-    if not pub.empty or not fc.empty:
-        figs["proximos"] = _escribir_fig(salida, "proximos", figuras.proximos_dias(pub, fc,
-                                                                                  ctx["nominal"]))
-    semana = pd.concat([
-        pub[["start_utc", "yhat"]].assign(fuente="publicado"),
-        fc[["start_utc", "yhat"]].assign(fuente="pronóstico"),
-    ])  # fmt: skip
-    if semana["yhat"].notna().any():
-        figs["mapa"] = _escribir_fig(salida, "mapa", figuras.mapa_calor(semana))
-    if ent.resumen is not None:
-        fig = figuras.mae_por_horizonte(ent.resumen)
-        figs["precision"] = _escribir_fig(salida, "precision", fig)
-    bt = explorador_backtest(ent, salida)
-    if bt:
-        figs["backtest"] = _escribir_fig(salida, "backtest", bt.pop("fig"))
-    ctx["figs"] = figs
-    ctx["backtest"] = bt
-    ctx["url"] = (url or "").rstrip("/")
-    ctx["tema"] = figuras.mapa_tema()
-
+    run_date = pd.Timestamp(contrato["run_date"]).date()
+    datos = web.datos_web(
+        ent, pub, fc, contrato,
+        # data/outputs -> data: el panel «Hoy en la luz» lee el precio real ya ingerido
+        hoy=hoy_json(outputs.parent, pub, fc, run_date),
+        oraculo=_oraculo(outputs, ent.avisos),
+        backtest=explorador_backtest(ent, salida),
+    )  # fmt: skip
+    datos["url"] = (url or "").rstrip("/") or None
+    (salida / WEB_JSON).write_text(
+        json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
     og = salida / "assets" / "og.png"
     origen_og = RAIZ / "docs" / "img" / "escritorio.png"
     if not og.exists() and origen_og.exists():
         shutil.copyfile(origen_og, og)
-    (salida / "assets" / "favicon.svg").write_text(pagina.FAVICON, encoding="utf-8")
-    (salida / "index.html").write_text(pagina.render(ctx), encoding="utf-8")
-    return ctx
+    return datos
 
 
 def main(argv: list[str] | None = None) -> None:

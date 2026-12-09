@@ -14,3 +14,8 @@ dist/
 # Restos de pytest creados por el sandbox de Codex
 .pytest-cache/
 .pytest-tmp*/
+
+# App React (web/): node_modules y lo que compila Vite dentro de site/ (lo hace Netlify)
+web/node_modules/
+site/index.html
+site/app/
