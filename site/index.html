@@ -8,15 +8,15 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#111317" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
-<link rel="canonical" href="https://pulso-pvpc.netlify.app/">
+
 <meta property="og:type" content="website">
 <meta property="og:locale" content="es_ES">
 <meta property="og:site_name" content="Pulso PVPC">
 <meta property="og:title" content="Pulso PVPC · pronóstico del precio de la electricidad">
 <meta property="og:description" content="Pronóstico del precio mayorista de la luz en España (OMIE) de 2 a 7 días vista, con las horas más baratas de cada día y una calculadora de ahorro, validado con un backtest de un año sin información futura.">
-<meta property="og:image" content="https://pulso-pvpc.netlify.app/assets/og.png">
+<meta property="og:image" content="assets/og.png">
 <meta property="og:image:alt" content="Portada de Pulso PVPC con la cifra de mejora y el gráfico de próximos días">
-<meta property="og:url" content="https://pulso-pvpc.netlify.app/">
+
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,6 +44,50 @@
   queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
 </section>
 
+
+<section class="p-sec p-hoy" id="hoy" aria-labelledby="hoy-t">
+  <header class="p-sec-cab"><p class="p-kicker"><span class="dot" aria-hidden="true"></span>En directo</p>
+  <h2 id="hoy-t">Hoy en la luz</h2>
+  <p class="p-lead" id="hoy-lead">Precio de cada hora de hoy, con la hora actual y las horas más
+  baratas del día.</p></header>
+  <div class="p-hoy-rejilla" data-listo="0">
+    <div class="p-cristal p-hoy-ahora" style="--i:0">
+      <svg class="p-anillo" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+        <circle class="pista" cx="60" cy="60" r="52" pathLength="100"/>
+        <circle class="valor" cx="60" cy="60" r="52" pathLength="100"/>
+      </svg>
+      <div class="p-anillo-txt" aria-live="polite">
+        <span class="k" id="hoy-ahora-k">Ahora</span>
+        <b id="hoy-precio">—</b>
+        <span class="u" id="hoy-unidad"></span>
+        <span class="p-nivel" id="hoy-nivel"></span>
+      </div>
+    </div>
+    <div class="p-hoy-cifras">
+      <div class="p-cristal p-hoy-cifra" style="--i:1"><span>Media del día</span><b id="hoy-media">—</b>
+        <small id="hoy-media-h"></small></div>
+      <div class="p-cristal p-hoy-cifra" style="--i:2"><span>Más barata</span><b id="hoy-min">—</b>
+        <small id="hoy-min-h"></small></div>
+      <div class="p-cristal p-hoy-cifra" style="--i:3"><span>Más cara</span><b id="hoy-max">—</b>
+        <small id="hoy-max-h"></small></div>
+    </div>
+    <div class="p-cristal p-hoy-curva" style="--i:4">
+      <div class="p-hoy-curva-cab"><span id="hoy-dia">—</span><output id="hoy-lectura" aria-live="polite"></output></div>
+      <div class="p-curva-caja">
+        <svg id="hoy-svg" class="p-curva" viewBox="0 0 480 150" preserveAspectRatio="none" role="slider"
+          tabindex="0" aria-label="Precio por hora del día; flechas para recorrer las horas"
+          aria-describedby="hoy-lectura"></svg>
+        <span class="p-hoy-punto" id="hoy-punto" hidden></span>
+      </div>
+      <div class="p-curva-ejes" id="hoy-ejes" aria-hidden="true"></div>
+      <p class="p-kicker p-sub">Horas baratas</p>
+      <div id="hoy-baratas" class="p-chips"></div>
+      <p class="p-nota" id="hoy-fuente"></p>
+    </div>
+  </div>
+  <noscript><p class="p-nota">El panel de hoy necesita JavaScript.</p></noscript>
+  <script type="application/json" id="hoy-datos">{"days":[{"date":"2026-12-08","label":"mar 8 dic","kind":"real","source":"PVPC real (REE)","pvpc":true,"hours":[{"t":"2026-12-07T23:00:00Z","label":"00:00","v":233.27},{"t":"2026-12-08T00:00:00Z","label":"01:00","v":214.06},{"t":"2026-12-08T01:00:00Z","label":"02:00","v":206.24},{"t":"2026-12-08T02:00:00Z","label":"03:00","v":201.86},{"t":"2026-12-08T03:00:00Z","label":"04:00","v":197.85},{"t":"2026-12-08T04:00:00Z","label":"05:00","v":198.14},{"t":"2026-12-08T05:00:00Z","label":"06:00","v":208.37},{"t":"2026-12-08T06:00:00Z","label":"07:00","v":226.95},{"t":"2026-12-08T07:00:00Z","label":"08:00","v":231.39},{"t":"2026-12-08T08:00:00Z","label":"09:00","v":205.27},{"t":"2026-12-08T09:00:00Z","label":"10:00","v":183.33},{"t":"2026-12-08T10:00:00Z","label":"11:00","v":174.33},{"t":"2026-12-08T11:00:00Z","label":"12:00","v":171.3},{"t":"2026-12-08T12:00:00Z","label":"13:00","v":176.42},{"t":"2026-12-08T13:00:00Z","label":"14:00","v":176.6},{"t":"2026-12-08T14:00:00Z","label":"15:00","v":180.33},{"t":"2026-12-08T15:00:00Z","label":"16:00","v":193.19},{"t":"2026-12-08T16:00:00Z","label":"17:00","v":227.39},{"t":"2026-12-08T17:00:00Z","label":"18:00","v":253.8},{"t":"2026-12-08T18:00:00Z","label":"19:00","v":256.36},{"t":"2026-12-08T19:00:00Z","label":"20:00","v":257.67},{"t":"2026-12-08T20:00:00Z","label":"21:00","v":250.07},{"t":"2026-12-08T21:00:00Z","label":"22:00","v":236.2},{"t":"2026-12-08T22:00:00Z","label":"23:00","v":219.66}]},{"date":"2026-12-09","label":"mié 9 dic","kind":"real","source":"PVPC real (REE)","pvpc":true,"hours":[{"t":"2026-12-08T23:00:00Z","label":"00:00","v":213.22},{"t":"2026-12-09T00:00:00Z","label":"01:00","v":192.54},{"t":"2026-12-09T01:00:00Z","label":"02:00","v":177.96},{"t":"2026-12-09T02:00:00Z","label":"03:00","v":171.87},{"t":"2026-12-09T03:00:00Z","label":"04:00","v":164.18},{"t":"2026-12-09T04:00:00Z","label":"05:00","v":172.84},{"t":"2026-12-09T05:00:00Z","label":"06:00","v":193.37},{"t":"2026-12-09T06:00:00Z","label":"07:00","v":253.06},{"t":"2026-12-09T07:00:00Z","label":"08:00","v":286.45},{"t":"2026-12-09T08:00:00Z","label":"09:00","v":237.53},{"t":"2026-12-09T09:00:00Z","label":"10:00","v":275.49},{"t":"2026-12-09T10:00:00Z","label":"11:00","v":262.64},{"t":"2026-12-09T11:00:00Z","label":"12:00","v":258.72},{"t":"2026-12-09T12:00:00Z","label":"13:00","v":262.07},{"t":"2026-12-09T13:00:00Z","label":"14:00","v":190.36},{"t":"2026-12-09T14:00:00Z","label":"15:00","v":194.86},{"t":"2026-12-09T15:00:00Z","label":"16:00","v":222.18},{"t":"2026-12-09T16:00:00Z","label":"17:00","v":266.81},{"t":"2026-12-09T17:00:00Z","label":"18:00","v":349.9},{"t":"2026-12-09T18:00:00Z","label":"19:00","v":351.59},{"t":"2026-12-09T19:00:00Z","label":"20:00","v":354.06},{"t":"2026-12-09T20:00:00Z","label":"21:00","v":354.59},{"t":"2026-12-09T21:00:00Z","label":"22:00","v":276.37},{"t":"2026-12-09T22:00:00Z","label":"23:00","v":232.72}]},{"date":"2026-12-10","label":"jue 10 dic","kind":"estimado","source":"Precio mayorista estimado con el pronóstico de Pulso","pvpc":false,"hours":[{"t":"2026-12-09T23:00:00Z","label":"00:00","v":230.56},{"t":"2026-12-10T00:00:00Z","label":"01:00","v":215.84},{"t":"2026-12-10T01:00:00Z","label":"02:00","v":203.33},{"t":"2026-12-10T02:00:00Z","label":"03:00","v":196.67},{"t":"2026-12-10T03:00:00Z","label":"04:00","v":193.54},{"t":"2026-12-10T04:00:00Z","label":"05:00","v":203.6},{"t":"2026-12-10T05:00:00Z","label":"06:00","v":210.42},{"t":"2026-12-10T06:00:00Z","label":"07:00","v":235.67},{"t":"2026-12-10T07:00:00Z","label":"08:00","v":238.72},{"t":"2026-12-10T08:00:00Z","label":"09:00","v":215.84},{"t":"2026-12-10T09:00:00Z","label":"10:00","v":203.33},{"t":"2026-12-10T10:00:00Z","label":"11:00","v":187.1},{"t":"2026-12-10T11:00:00Z","label":"12:00","v":186.63},{"t":"2026-12-10T12:00:00Z","label":"13:00","v":187.1},{"t":"2026-12-10T13:00:00Z","label":"14:00","v":187.16},{"t":"2026-12-10T14:00:00Z","label":"15:00","v":191.51},{"t":"2026-12-10T15:00:00Z","label":"16:00","v":209.45},{"t":"2026-12-10T16:00:00Z","label":"17:00","v":238.72},{"t":"2026-12-10T17:00:00Z","label":"18:00","v":244.48},{"t":"2026-12-10T18:00:00Z","label":"19:00","v":244.48},{"t":"2026-12-10T19:00:00Z","label":"20:00","v":244.48},{"t":"2026-12-10T20:00:00Z","label":"21:00","v":244.48},{"t":"2026-12-10T21:00:00Z","label":"22:00","v":233.04},{"t":"2026-12-10T22:00:00Z","label":"23:00","v":218.05}]}]}</script>
+</section>
 
 <section class="p-sec" id="proximos" aria-labelledby="proximos-t">
   <header class="p-sec-cab"><p class="p-kicker">01 · Próximos días</p><h2 id="proximos-t">Pronóstico a 2–7 días, con su incertidumbre.</h2><p class="p-lead">Pronóstico del precio para los próximos días, con la franja donde debería caer 8 de cada 10 veces. A las 14:00 del mar 8 dic OMIE aún no había publicado completo el precio de mañana (mié 9 dic), así que hoy no se muestra.</p></header>
@@ -164,6 +208,7 @@ rel="noopener">LinkedIn</a> · Python, LightGBM, Plotly</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-cartesian-dist-min@4.1.1/plotly-cartesian.min.js" integrity="sha384-zc4SwKObGL/W0M3RUI09UPWjlgIZHfbwMgcZO6713mRh78tfUmIQKhzCyE2LIiUg" crossorigin="anonymous" defer></script>
 <script defer src="assets/ahorro.js"></script>
+<script defer src="assets/hoy.js"></script>
 <script>
 (function () {
   var TEMA = {"#111317":"#f6f4ee","#ebe8e1":"#17191d","#b9b6ae":"#4d4f55","#8c8a85":"#7b7d83","rgba(235,232,225,0.09)":"rgba(23,25,29,0.08)","#3987e5":"#2a78d6","#7d8ea3":"#8a9cb2","#d95926":"#eb6834","#199e70":"#1baf7a","#9085e9":"#6250d6","rgba(57,135,229,0.24)":"rgba(42,120,214,0.16)","#2f7d43":"#9fd8a9","#c98a12":"#efb446","#e0625e":"#b8312f","rgba(140,138,133,0.24)":"rgba(123,125,131,0.22)"}, CONF = {displayModeBar: false, scrollZoom: false, responsive: true};
