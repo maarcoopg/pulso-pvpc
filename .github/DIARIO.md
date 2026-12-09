@@ -12,21 +12,25 @@ arranca de verdad, porque GitHub retrasa a veces los cron muchas horas:
 Si el pronóstico del día ya está guardado, las ejecuciones siguientes de ese día no hacen
 nada (salvo `workflow_dispatch` con `forzar`).
 
-## Disparador externo (recomendado)
+## Disparador externo: función programada de Netlify
 
-Los cron de GitHub no garantizan la hora. Para asegurar una ejecución a tiempo, un servicio
-de cron externo (por ejemplo cron-job.org) puede lanzar el flujo cada día a las **12:20
-hora peninsular** con una petición:
+Los cron de GitHub no garantizan la hora. Netlify ejecuta cada día
+`netlify/functions/disparar-diario.mjs` a las **11:20 UTC** (12:20 en invierno, 13:20 en
+verano, hora peninsular), que lanza el flujo con `workflow_dispatch`. Los cron de GitHub
+siguen como respaldo: si el pronóstico ya está hecho, no hacen nada.
 
-```
-POST https://api.github.com/repos/maarcoopg/pulso-pvpc/actions/workflows/diario.yml/dispatches
-Accept: application/vnd.github+json
-Authorization: Bearer <token>
-X-GitHub-Api-Version: 2022-11-28
+Puesta en marcha (una vez, la hace el dueño del repositorio):
 
-{"ref": "main"}
-```
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens**
+   → *Generate new token*. Repositorio: solo `maarcoopg/pulso-pvpc`. Permisos de
+   repositorio: **Actions: Read and write** (Metadata: Read se añade solo). Nada más.
+   Caducidad: la máxima que permita (y apuntar la fecha para renovarlo).
+2. Netlify → proyecto `pulso-pvpc` → Project configuration → Environment variables →
+   *Add a variable*: clave `GITHUB_DISPATCH_TOKEN`, valor el token, ámbito **Functions**,
+   marcada como secreta.
+3. Volver a publicar el último deploy de producción (Deploys → *Trigger deploy*) para que la
+   función lea la variable.
 
-El token debe ser un *fine-grained personal access token* limitado al repositorio
-`pulso-pvpc` con el permiso **Actions: Read and write** y nada más. Guárdalo solo en el
-servicio de cron, nunca en el repositorio.
+Comprobación: Netlify → Logs → Functions → `disparar-diario` debe mostrar «Pronóstico diario
+lanzado.» y en GitHub → Actions aparece una ejecución `workflow_dispatch` hacia las 11:20 UTC.
+El token nunca va al repositorio.

@@ -3,6 +3,10 @@
   publish = "site"
   command = ""
 
+# Función programada que lanza el pronóstico diario en GitHub (ver .github/DIARIO.md)
+[functions]
+  directory = "netlify/functions"
+
 [[headers]]
   for = "/*"
   [headers.values]
