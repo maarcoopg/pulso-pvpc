@@ -6,7 +6,7 @@ import argparse
 import json
 import os
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +17,7 @@ from pulso.site.datos import (
     IVA,
     MODELO_PUBLICADO,
     PRESETS,
+    TZ,
     Entradas,
     cargar,
     cobertura,
@@ -108,6 +109,75 @@ def forecast_json(ent: Entradas, pub: pd.DataFrame, fc: pd.DataFrame) -> dict:
     }
 
 
+def _leer_anyo(carpeta: Path, anyo: int, col: str) -> pd.DataFrame | None:
+    """Parquet anual de una fuente ingerida (p. ej. redata_pvpc_2026.parquet), o None."""
+    for f in sorted(carpeta.glob(f"*_{anyo}.parquet")):
+        try:
+            df = pd.read_parquet(f, columns=["start_utc", col])
+        except Exception:
+            return None
+        df["start_utc"] = pd.to_datetime(df["start_utc"], utc=True)
+        return df
+    return None
+
+
+def _real(datos_dir: Path, dia, es_pvpc: bool) -> pd.DataFrame | None:
+    """Precio real ya ingerido del día local `dia`: PVPC de REE o OMIE mayorista."""
+    carpeta, col = ((datos_dir / "raw" / "redata_pvpc", "pvpc_eur_mwh") if es_pvpc
+                    else (datos_dir / "processed" / "spot_hourly", "price_es"))  # fmt: skip
+    df = _leer_anyo(carpeta, dia.year, col)
+    if df is None:
+        return None
+    df = df[df["start_utc"].dt.tz_convert(TZ).dt.date == dia].rename(columns={col: "v"})
+    return df[["start_utc", "v"]]
+
+
+def _estimado(origen: pd.DataFrame, dia, es_pvpc: bool) -> pd.DataFrame | None:
+    col = "pvpc_eur_mwh" if es_pvpc else "yhat"
+    if origen.empty or col not in origen.columns:
+        return None
+    return origen.loc[origen["target_date"] == dia, ["start_utc", col]].rename(columns={col: "v"})
+
+
+def hoy_json(datos_dir: Path, pub: pd.DataFrame, fc: pd.DataFrame, run_date) -> dict | None:
+    """Datos del panel «Hoy en la luz»: el día del pronóstico y los dos siguientes.
+
+    La web se regenera una vez al día, así que el navegador elige el día que toca según la hora
+    de Madrid. Para cada día se usa lo mejor disponible: PVPC real (REE), PVPC estimado con el
+    precio ya publicado de OMIE, precio mayorista real y, en último caso, el pronóstico.
+    Solo se muestra: nada de esto entra en el pronóstico.
+    """
+    dias = []
+    for k in range(3):
+        d = run_date + timedelta(days=k)
+        candidatos = [
+            ("real", "PVPC real (REE)", True, lambda d=d: _real(datos_dir, d, True)),
+            ("publicado", "PVPC estimado con el precio ya publicado de OMIE", True,
+             lambda d=d: _estimado(pub, d, True)),
+            ("real", "Precio mayorista real (OMIE)", False, lambda d=d: _real(datos_dir, d, False)),
+            ("estimado", "PVPC estimado con el pronóstico de Pulso", True,
+             lambda d=d: _estimado(fc, d, True)),
+            ("estimado", "Precio mayorista estimado con el pronóstico de Pulso", False,
+             lambda d=d: _estimado(fc, d, False)),
+        ]  # fmt: skip
+        for kind, fuente, es_pvpc, leer in candidatos:
+            df = leer()
+            if df is None:
+                continue
+            df = df.dropna(subset=["v"]).drop_duplicates("start_utc").sort_values("start_utc")
+            if len(df) >= 23:  # 23, 24 o 25 h según el cambio de hora
+                dias.append((d, kind, fuente, df, es_pvpc))
+                break
+    if not dias:
+        return None
+    return {"days": [{
+        "date": d.isoformat(), "label": fecha_corta(d), "kind": kind, "source": fuente,
+        "pvpc": es_pvpc,
+        "hours": [{"t": _iso(t), "label": hora_local(pd.Timestamp(t).tz_convert(TZ)), "v": _f(v)}
+                  for t, v in zip(df["start_utc"], df["v"], strict=True)],
+    } for d, kind, fuente, df, es_pvpc in dias]}  # fmt: skip
+
+
 def explorador_backtest(ent: Entradas, salida: Path) -> dict | None:
     """Escribe un JSON por antelación x mes (meses completos); devuelve el índice de la página."""
     preds = ent.preds
@@ -169,6 +239,8 @@ def construir(outputs: Path, salida: Path, url: str | None = None) -> dict:
         json.dumps(contrato, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )
     ctx = pagina.contexto(ent, pub, fc, contrato)
+    # data/outputs -> data: el panel «Hoy en la luz» lee el precio real ya ingerido
+    ctx["hoy"] = hoy_json(outputs.parent, pub, fc, pd.Timestamp(contrato["run_date"]).date())
     figs = {}
     if not pub.empty or not fc.empty:
         figs["proximos"] = _escribir_fig(salida, "proximos", figuras.proximos_dias(pub, fc,

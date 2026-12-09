@@ -180,3 +180,35 @@ def test_cambio_de_tema_sin_encadenar():
     m = figuras.mapa_tema()
     assert not set(m.values()) & set(m), "un color claro coincide con uno oscuro"
     assert m[figuras.OSCURO.fondo] == figuras.CLARO.fondo
+
+
+def _anual(carpeta: Path, nombre: str, col: str, dia: str, valor: float, horas: int = 24) -> None:
+    carpeta.mkdir(parents=True, exist_ok=True)
+    t = pd.date_range(dia, periods=horas, freq="h", tz="Europe/Madrid").tz_convert("UTC")
+    pd.DataFrame({"start_utc": t, col: valor + np.arange(horas)}).to_parquet(
+        carpeta / f"{nombre}_{t[0].year}.parquet")
+
+
+def test_panel_hoy_prefiere_el_precio_real(tmp_path, site):
+    out = _salidas_sinteticas(tmp_path / "data" / "outputs", date(2026, 12, 1), pvpc=True)
+    _anual(tmp_path / "data" / "raw" / "redata_pvpc", "redata_pvpc", "pvpc_eur_mwh",
+           "2026-12-01", 150.0)
+    ctx = build.construir(out, site)
+    dias = {d["date"]: d for d in ctx["hoy"]["days"]}
+    assert list(dias) == ["2026-12-01", "2026-12-02", "2026-12-03"]
+    hoy = dias["2026-12-01"]
+    assert (hoy["kind"], hoy["pvpc"], hoy["source"]) == ("real", True, "PVPC real (REE)")
+    assert hoy["hours"][0] == {"t": "2026-11-30T23:00:00Z", "label": "00:00", "v": 150.0}
+    # sin PVPC real de los días siguientes: estimaciones de la web (publicado o pronóstico)
+    assert dias["2026-12-02"]["kind"] in ("publicado", "estimado")
+    assert dias["2026-12-03"]["kind"] == "estimado" and dias["2026-12-03"]["pvpc"]
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'id="hoy-datos"' in html and "assets/hoy.js" in html
+
+
+def test_panel_hoy_sin_datos_ingeridos_usa_el_pronostico(tmp_path, site):
+    out = _salidas_sinteticas(tmp_path / "outputs", date(2026, 10, 23))
+    ctx = build.construir(out, site)
+    # el día del pronóstico no tiene ni PVPC ni OMIE ingeridos: se omite
+    assert "2026-10-23" not in {d["date"] for d in ctx["hoy"]["days"]}
+    assert all(not d["pvpc"] for d in ctx["hoy"]["days"])

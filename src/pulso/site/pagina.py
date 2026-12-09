@@ -332,6 +332,57 @@ def _backtest(c: dict) -> str:
 </div>"""
 
 
+def _hoy(c: dict) -> str:
+    """Panel «Hoy en la luz»: lo pinta assets/hoy.js con la hora de Madrid del visitante."""
+    hoy = c.get("hoy")
+    if not hoy:
+        return ""
+    datos = json.dumps(hoy, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f"""
+<section class="p-sec p-hoy" id="hoy" aria-labelledby="hoy-t">
+  <header class="p-sec-cab"><p class="p-kicker"><span class="dot" aria-hidden="true"></span>En directo</p>
+  <h2 id="hoy-t">Hoy en la luz</h2>
+  <p class="p-lead" id="hoy-lead">Precio de cada hora de hoy, con la hora actual y las horas más
+  baratas del día.</p></header>
+  <div class="p-hoy-rejilla" data-listo="0">
+    <div class="p-cristal p-hoy-ahora" style="--i:0">
+      <svg class="p-anillo" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+        <circle class="pista" cx="60" cy="60" r="52" pathLength="100"/>
+        <circle class="valor" cx="60" cy="60" r="52" pathLength="100"/>
+      </svg>
+      <div class="p-anillo-txt" aria-live="polite">
+        <span class="k" id="hoy-ahora-k">Ahora</span>
+        <b id="hoy-precio">—</b>
+        <span class="u" id="hoy-unidad"></span>
+        <span class="p-nivel" id="hoy-nivel"></span>
+      </div>
+    </div>
+    <div class="p-hoy-cifras">
+      <div class="p-cristal p-hoy-cifra" style="--i:1"><span>Media del día</span><b id="hoy-media">—</b>
+        <small id="hoy-media-h"></small></div>
+      <div class="p-cristal p-hoy-cifra" style="--i:2"><span>Más barata</span><b id="hoy-min">—</b>
+        <small id="hoy-min-h"></small></div>
+      <div class="p-cristal p-hoy-cifra" style="--i:3"><span>Más cara</span><b id="hoy-max">—</b>
+        <small id="hoy-max-h"></small></div>
+    </div>
+    <div class="p-cristal p-hoy-curva" style="--i:4">
+      <div class="p-hoy-curva-cab"><span id="hoy-dia">—</span><output id="hoy-lectura"></output></div>
+      <div class="p-curva-caja">
+        <svg id="hoy-svg" class="p-curva" viewBox="0 0 480 150" preserveAspectRatio="none" role="img"
+          aria-label="Curva del precio de las 24 horas del día, con las horas baratas destacadas"></svg>
+        <span class="p-hoy-punto" id="hoy-punto" hidden></span>
+      </div>
+      <div class="p-curva-ejes" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <p class="p-kicker p-sub">Horas baratas</p>
+      <div id="hoy-baratas" class="p-chips"></div>
+      <p class="p-nota" id="hoy-fuente"></p>
+    </div>
+  </div>
+  <noscript><p class="p-nota">El panel de hoy necesita JavaScript.</p></noscript>
+  <script type="application/json" id="hoy-datos">{datos}</script>
+</section>"""
+
+
 def render(c: dict) -> str:
     url = c.get("url") or ""
     og_img = f"{url}/assets/og.png" if url else "assets/og.png"
@@ -401,6 +452,7 @@ def render(c: dict) -> str:
   queda casi sin meteorología, porque esa previsión aún no existe a esa hora.</p>
 </section>
 {avisos}
+{_hoy(c)}
 
 <section class="p-sec" id="proximos" aria-labelledby="proximos-t">
   {_seccion("proximos", "01 · Próximos días", c["titulo_2"], c["lead_2"])}
@@ -487,6 +539,7 @@ rel="noopener">LinkedIn</a> · Python, LightGBM, Plotly</footer>
 
 <script src="{PLOTLY_JS}" integrity="{PLOTLY_SRI}" crossorigin="anonymous" defer></script>
 <script defer src="assets/ahorro.js"></script>
+<script defer src="assets/hoy.js"></script>
 <script>{_JS.replace("__TEMA__", tema)}</script>
 </body>
 </html>
