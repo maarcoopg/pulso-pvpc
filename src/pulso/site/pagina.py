@@ -400,6 +400,9 @@ def _oraculo(c: dict) -> str:
     o = c.get("oraculo")
     if not o or not o.get("titular", {}).get("3"):
         return ""
+    if not all(isinstance(o["titular"]["3"].get(c), (int, float))
+               for c in ("captura", "ahorro", "ahorro_oraculo", "arrepentimiento")):
+        return ""  # sin ahorro posible (p. ej. precios planos): no hay captura que mostrar
     t = o["titular"]["3"]
     modelos = {m: {"nombre": MODELOS.get(m, (m,))[0], "k": v} for m, v in o["modelos_d2"].items()}
     datos = {"titular": o["titular"], "por_horizonte": o["por_horizonte"], "modelos": modelos}
@@ -528,7 +531,6 @@ def render(c: dict) -> str:
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{FUENTES}">
 <link rel="stylesheet" href="assets/pulso.css">
-<script>document.documentElement.classList.add('js')</script>
 <link rel="preload" as="fetch" href="data/forecast.json" crossorigin>
 </head>
 <body>

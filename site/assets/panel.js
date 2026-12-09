@@ -33,11 +33,22 @@
     const hermanos = [].filter.call(el.parentNode.children, x => x.classList.contains('p-revela'));
     el.style.setProperty('--i', String(Math.min(hermanos.indexOf(el), 6)));
   });
+  // Solo se oculta lo que vaya a aparecer cuando el observador ya funciona: sin este script
+  // (o si falla) todo se ve desde el principio.
   if ('IntersectionObserver' in window && !quieto) {
     const io = new IntersectionObserver(es => es.forEach(e => {
       if (e.isIntersecting) { io.unobserve(e.target); muestra(e.target); }
     }), {rootMargin: '0px 0px -8% 0px', threshold: 0.08});
-    revela.forEach(el => io.observe(el));
+    revela.forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (r.top < window.innerHeight && r.bottom > 0) muestra(el); else io.observe(el);
+    });
+    document.documentElement.classList.add('revela-listo');
+    // Red de seguridad: nada se queda oculto si el observador no llega a dispararse
+    window.addEventListener('load', () => setTimeout(() => revela.forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (!el.classList.contains('visto') && r.top < window.innerHeight) muestra(el);
+    }), 1500));
   } else revela.forEach(muestra);
   [].forEach.call(document.querySelectorAll('.p-cifra [data-cuenta]'), cuenta);
 
@@ -73,7 +84,7 @@
       const f1 = nf(1), pct = x => valid(x) ? f1.format(x * 100) + ' %' : '—';
       function pinta(k) {
         const t = d.titular[k];
-        if (!t) return;
+        if (!t || !valid(t.captura)) return;
         botones.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
         anillo.style.strokeDashoffset = String(100 - Math.max(0, t.captura) * 100);
         $('or-captura').innerHTML = f1.format(t.captura * 100) + '<small>%</small>';
@@ -85,10 +96,17 @@
         const filas = Object.keys(d.modelos).map(m => ({m, n: d.modelos[m].nombre, r: d.modelos[m].k[k]}))
           .filter(x => x.r && valid(x.r.arrepentimiento)).sort((a, b) => a.r.arrepentimiento - b.r.arrepentimiento);
         const tope = Math.max.apply(null, filas.map(x => x.r.arrepentimiento).concat([1e-9]));
-        $('or-barras').innerHTML = filas.map(x => '<li' + (x.m === 'lgbm_meteo' ? ' class="yo"' : '') + '><span>' +
-          x.n + '</span><i style="--v:' + (x.r.arrepentimiento / tope).toFixed(3) + '"></i><b>' +
-          f1.format(x.r.arrepentimiento) + '</b></li>').join('');
-        const ph = d.por_horizonte[k] || {}, hs = Object.keys(ph).sort((a, b) => a - b);
+        const ul = $('or-barras');
+        ul.textContent = '';
+        filas.forEach(x => {  // nombres con textContent: nunca se interpretan como HTML
+          const li = document.createElement('li'), sp = document.createElement('span');
+          const i = document.createElement('i'), b = document.createElement('b');
+          if (x.m === 'lgbm_meteo') li.className = 'yo';
+          sp.textContent = x.n; i.style.setProperty('--v', (x.r.arrepentimiento / tope).toFixed(3));
+          b.textContent = f1.format(x.r.arrepentimiento);
+          li.append(sp, i, b); ul.appendChild(li);
+        });
+        const ph = d.por_horizonte[k] || {}, hs = Object.keys(ph).filter(h => valid(ph[h])).sort((a, b) => a - b);
         const lo = Math.min.apply(null, hs.map(h => ph[h])), hi = Math.max.apply(null, hs.map(h => ph[h]));
         $('or-horiz').innerHTML = hs.map(h => '<div class="p-barra" style="--v:' +
           (0.35 + 0.65 * (hi > lo ? (ph[h] - lo) / (hi - lo) : 1)).toFixed(3) + '"><b>' + f1.format(ph[h] * 100) +

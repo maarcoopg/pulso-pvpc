@@ -382,8 +382,8 @@ h2 { font-size: clamp(1.9rem, 4.2vw, 2.6rem); }
 
 /* Aparición al hacer scroll (solo con JS y sin reducción de movimiento) */
 @media (prefers-reduced-motion: no-preference) {
-  .js .p-revela { opacity: 0; transform: translateY(18px); }
-  .js .p-revela.visto { opacity: 1; transform: none;
+  .revela-listo .p-revela { opacity: 0; transform: translateY(18px); }
+  .revela-listo .p-revela.visto { opacity: 1; transform: none;
     transition: opacity .7s cubic-bezier(.22, .8, .2, 1), transform .7s cubic-bezier(.22, .8, .2, 1);
     transition-delay: calc(var(--i, 0) * 70ms); }
 }
@@ -457,9 +457,9 @@ h2 { font-size: clamp(1.9rem, 4.2vw, 2.6rem); }
 .p-barra span { font: 0.7rem var(--mono); color: var(--nota); margin-top: 0.3rem; }
 .p-or-horiz .p-barra i { background: linear-gradient(180deg, var(--chip), color-mix(in srgb, var(--chip) 30%, transparent)); }
 @media (prefers-reduced-motion: no-preference) {
-  .js .p-revela:not(.visto) .p-barra i, .js .p-revela:not(.visto) .p-hbarras i { transform: scaleY(0); }
-  .js .p-revela:not(.visto) .p-hbarras i { transform: scaleX(0); }
-  .js .p-revela .p-barra i { transition-delay: calc(var(--i, 0) * 70ms + .2s); }
+  .revela-listo .p-revela:not(.visto) .p-barra i { transform: scaleY(0); }
+  .revela-listo .p-revela:not(.visto) .p-hbarras i { transform: scaleX(0); }
+  .revela-listo .p-revela .p-barra i { transition-delay: calc(var(--i, 0) * 70ms + .2s); }
 }
 @media (max-width: 380px) { .p-skill { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; } }
 
@@ -476,3 +476,8 @@ h2 { font-size: clamp(1.9rem, 4.2vw, 2.6rem); }
 .p-dias-tarjetas .p-dia .d { white-space: nowrap; }
 .p-dias-tarjetas .p-dia .m { font-size: 1.05rem; }
 .p-dias-tarjetas .p-dia .m span { font-size: 0.62rem; white-space: normal; max-width: 8.5rem; margin-left: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .p-nav-marca .dot { animation: none; }
+  .p-hbarras i, .p-barra i, .p-or-anillo .p-anillo .valor, .p-nav, .p-nav nav a { transition: none; }
+}
