@@ -91,7 +91,8 @@ flowchart LR
     F --> G[Variables por corte original]
     G --> H[LightGBM P10/P50/P90<br/>LASSO-AR<br/>referencias]
     H --> I[(data/outputs)]
-    I --> J[Web Streamlit]
+    I --> J[python -m pulso.site<br/>site/data/*.json]
+    J --> K[Web React en Netlify<br/>web/ → site/]
 ```
 
 1. `pulso-ingest` descarga los precios de OMIE, los datos de demanda y PVPC de REData y las previsiones meteorológicas de Open-Meteo, y los guarda en `data/`.
@@ -107,7 +108,7 @@ flowchart LR
 - **Walk-forward.** No hay validación cruzada aleatoria. El modelo se entrena con fechas anteriores a cada ejecución y se reentrena cada 28 días.
 - **Ablación controlada.** La comparación con y sin meteorología usa las mismas fechas, la misma ventana de entrenamiento y los mismos hiperparámetros. La única diferencia son las variables meteorológicas.
 - **Hiperparámetros elegidos con bloques anteriores al periodo de evaluación.** La búsqueda usa cuatro bloques de ocho semanas entre diciembre de 2024 y octubre de 2025, con criterio de MAE medio. La configuración queda congelada en `src/pulso/models/params.json`.
-- **Intervalos calibrados.** Los cuantiles P10 y P90 se corrigen con calibración conformal (CQR) usando una reserva temporal de 56 días previa al modelo final.
+- **Intervalos calibrados.** Los cuantiles P10 y P90 se corrigen con calibración conformal (CQR) y, desde diciembre de 2026, la franja publicada se reescala cada día con el error de los últimos 7 días ya comprobados (banda adaptativa; [metodología, sección 7.1](docs/metodologia.md#71-banda-adaptativa)). En el backtest sube la cobertura del 72,7 % al 78,6 %.
 - **Métricas frente a una referencia.** El resultado se expresa como mejora sobre la persistencia, no como error absoluto aislado.
 - **Limitaciones declaradas.** Ver la sección siguiente. Los detalles están en [docs/metodologia.md](docs/metodologia.md).
 
@@ -116,7 +117,7 @@ flowchart LR
 - **Historial meteorológico corto.** Las corridas usadas empiezan en marzo de 2024, así que el periodo de entrenamiento con meteorología es de unos 20 meses antes del periodo de evaluación. Las filas anteriores a marzo de 2024 no tienen variables meteorológicas; LightGBM las trata como valores ausentes.
 - **Puntos fijos, no agregados nacionales.** Las variables son medias de puntos representativos (viento en Burgos, Galicia y Zaragoza; radiación en Sevilla, Ciudad Real y Badajoz; temperatura en Madrid y Barcelona). No son la generación eólica y solar ponderada del sistema.
 - **D+7 sin meteorología.** Con la regla de corte, el horizonte D+7 no dispone de previsiones útiles. Su mejora (0,3 % frente al modelo sin meteorología) es coherente con ello.
-- **Cobertura por debajo del nominal.** La cobertura del intervalo P10–P90 del modelo principal está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal.
+- **Cobertura por debajo del nominal.** La cobertura del intervalo P10–P90 del modelo principal está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal. La banda adaptativa la acerca al 78,6 %.
 - **Mejora no uniforme.** La mejora sobre la persistencia depende del mes y de la hora. Los desgloses mensual y por hora de la [metodología](docs/metodologia.md) (secciones 6.2 y 6.3) corresponden al modelo sin meteorología. Las horas 23 y 0 tampoco mejoran la referencia en esa versión.
 - **Sesgo de selección no cuantificado.** La configuración final se eligió por bloques anteriores al periodo de evaluación, pero el diseño del proyecto ha pasado por más de una iteración con ese mismo periodo a la vista. Conviene leer el 17,6 % como una estimación orientativa.
 - **Solo mercado diario.** No se modelan mercados intradiarios ni servicios de ajuste.
@@ -127,20 +128,18 @@ flowchart LR
 
 ```text
 pulso-pvpc/
-├── app/                      Web Streamlit (solo lectura de data/outputs/)
-│   ├── streamlit_app.py      Página principal
-│   ├── datos.py              Carga de ficheros y avisos
-│   ├── ahorro.py             Lógica de la calculadora de ahorro (sin Streamlit)
-│   ├── graficos.py           Gráficos Plotly
-│   ├── estilo.py             Estilos CSS
-│   └── ejemplo.py            Pronóstico de ejemplo si falta el real
+├── web/                      App React (Vite + TypeScript): barra lateral y vistas
+├── site/                     Web publicada: data/*.json (Python) + index.html y app/ (Vite)
+├── app/streamlit_app.py      Redirección de la antigua web de Streamlit a Netlify
 ├── src/pulso/
 │   ├── config.py             Rutas, zona horaria, fechas y URLs de las fuentes
 │   ├── ingest/               Descarga y normalización (OMIE, REData, Open-Meteo, reglas de publicación)
 │   ├── features/             Variables por corte original y calendario
 │   ├── models/               Referencias, LightGBM, LASSO-AR, tuning y params.json
 │   ├── backtest/             Motor walk-forward, métricas y CLI
-│   ├── forecast/             Pronóstico diario y escritura de resultados
+│   ├── forecast/             Pronóstico diario, banda adaptativa y escritura de resultados
+│   ├── site/                 Datos de la web (site/data/*.json)
+│   ├── ahorro.py             Lógica de la calculadora de ahorro (referencia de site/assets/ahorro.js)
 │   └── pvpc.py               Estimación del PVPC y su validación
 ├── tests/                    Pruebas unitarias (incluye prueba anti-fuga)
 ├── data/
@@ -151,9 +150,10 @@ pulso-pvpc/
 │   ├── metodologia.md        Detalle técnico del método y de la evaluación
 │   ├── fuentes.md            Fuentes de datos y atribuciones
 │   └── img/                  Capturas de la web
-├── .streamlit/config.toml    Configuración de Streamlit
+├── .github/                  CI y tarea diaria (pronóstico y web cada día)
+├── netlify.toml              Compilación y publicación de la web en Netlify
 ├── pyproject.toml            Dependencias, extras y comandos de consola
-├── requirements.txt          Dependencias para despliegue (instala el paquete con el extra app)
+├── requirements.txt          Solo para la redirección de Streamlit Community Cloud
 └── LICENSE                   Licencia MIT
 ```
 
@@ -169,7 +169,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
 # 2. Instalar el paquete con las dependencias de desarrollo y de la web
-python -m pip install -e ".[dev,app]"
+python -m pip install -e ".[dev,site]"
 
 # 3. Actualizar los datos de OMIE, REData y Open-Meteo (incremental, hasta mañana si ya está publicado)
 pulso-ingest
@@ -181,8 +181,9 @@ pulso-backtest --models lag7 persistence lgbm lasso_ar --start-date 2025-11-25 -
 # 5. Generar el pronóstico del día (escribe data/outputs/forecast_*)
 python -m pulso.forecast
 
-# 6. Arrancar la web en local
-streamlit run app/streamlit_app.py
+# 6. Generar los datos de la web y arrancarla en local (necesita Node 22)
+python -m pulso.site
+cd web; npm ci; npm run dev; cd ..
 
 # 7. Ejecutar las pruebas (sin red)
 pytest
@@ -204,12 +205,16 @@ Para usar otra carpeta de datos, define la variable de entorno `PULSO_DATA_DIR` 
 
 ## Despliegue
 
-La web está preparada para Streamlit Community Cloud: repositorio de GitHub, archivo principal `app/streamlit_app.py` y dependencias en `requirements.txt`. La web lee `data/outputs/`, así que los ficheros de resultados deben estar actualizados en el repositorio antes de publicar.
+La web se publica en Netlify (https://pulso-pvpc.netlify.app) con cada push a `main`: Netlify compila `web/` dentro de `site/` (`netlify.toml`). Los datos (`site/data/*.json`) los genera `python -m pulso.site`.
+
+La tarea diaria (`.github/workflows/diario.yml`, ver `.github/DIARIO.md`) descarga los datos, pronostica a las 14:00, regenera la web y sube el resultado a `main`. Una función programada de Netlify la lanza cada día como respaldo del cron de GitHub.
+
+La antigua web de Streamlit Community Cloud se ha retirado: `app/streamlit_app.py` solo redirige a Netlify para no romper enlaces antiguos.
 
 ## Hoja de ruta
 
 - **PVPC nivel B.** Aproximar la componente de futuros del PVPC con el histórico reciente del precio spot y comparar su error con el nivel A.
-- **Actualización diaria automática.** Ejecutar la ingesta y el pronóstico de forma programada.
+- **Futuros OMIP.** Usar los futuros del mercado como variable para los horizontes largos.
 
 ## Fuentes, atribuciones y aviso
 

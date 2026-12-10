@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from pulso.site import web
+from pulso.site import acertamos, web
 from pulso.site.datos import (
     IMPUESTO_ELECTRICO,
     IVA,
@@ -31,6 +31,7 @@ RAIZ = Path(__file__).resolve().parents[3]
 FORECAST_JSON = Path("data") / "forecast.json"
 BACKTEST_DIR = Path("data") / "backtest"
 WEB_JSON = Path("data") / "web.json"
+ACERTAMOS_JSON = Path("data") / "acertamos.json"
 
 
 def _iso(t) -> str:
@@ -278,6 +279,11 @@ def construir(outputs: Path, salida: Path, url: str | None = None) -> dict:
         backtest=explorador_backtest(ent, salida),
     )  # fmt: skip
     datos["url"] = (url or "").rstrip("/") or None
+    acierto = acertamos.acertamos_json(outputs, acertamos.leer_precios(outputs.parent), ent.meta)
+    datos["acertamos"] = bool(acierto)
+    (salida / ACERTAMOS_JSON).write_text(
+        json.dumps(acierto, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
     (salida / WEB_JSON).write_text(
         json.dumps(datos, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
     )

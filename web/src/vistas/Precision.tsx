@@ -16,7 +16,7 @@ export default function Precision({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="04 · Precisión" titulo="Cuánto se equivoca, según la antelación.">
+      <Cabecera kicker="05 · Precisión" titulo="Cuánto se equivoca, según la antelación.">
         Error absoluto medio (MAE) del backtest {w.periodo ?? ''}, por días de antelación. Más bajo es mejor. La referencia
         honesta es repetir el último día publicado: es lo que haría cualquiera sin modelo.
       </Cabecera>

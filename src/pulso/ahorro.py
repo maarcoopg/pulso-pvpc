@@ -1,4 +1,4 @@
-"""Calculadora de ahorro: lógica pura (sin Streamlit) para poder probarla.
+"""Calculadora de ahorro: lógica pura, referencia de site/assets/ahorro.js (tests de paridad).
 
 Busca, dentro de cada día, el bloque contiguo de N horas más barato para un consumo
 de X kWh repartido por igual entre esas horas. Las horas son las reales del día

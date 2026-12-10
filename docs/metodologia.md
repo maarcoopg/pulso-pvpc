@@ -125,7 +125,7 @@ Implementada en `src/pulso/pvpc.py`. Es una aproximación sencilla y medida, no 
 
 ### 3.5 Calculadora de ahorro
 
-Lógica en `app/ahorro.py` y sección «02 · Calculadora de ahorro» de la web. Es una comparación sencilla, sin optimización global.
+Lógica en `src/pulso/ahorro.py` y sección «02 · Calculadora de ahorro» de la web. Es una comparación sencilla, sin optimización global.
 
 - **Entrada.** Energía por uso (kWh) y número de horas consecutivas. Presets: coche eléctrico (40 kWh, 6 h), lavadora (1 kWh, 2 h), lavavajillas (1,2 kWh, 2 h), bomba de calor / ACS (3 kWh, 3 h) y personalizado (por defecto 5 kWh, 3 h).
 - **Bloque óptimo.** Para cada día, busca el bloque contiguo de N horas con precio medio más bajo. El bloque no cruza de un día a otro. La energía se reparte por igual entre esas horas.
@@ -274,7 +274,19 @@ La cobertura de LightGBM sin meteorología en el periodo de evaluación es del 7
 
 La versión con meteorología tiene una cobertura por horizonte entre el 71 % y el 77 %, también por debajo del nominal.
 
-La calibración conformal usa solo datos anteriores a cada corte de la reserva, pero el intervalo no se recalibra de forma continua. Una recalibración rodante es una mejora pendiente.
+La calibración conformal usa solo datos anteriores a cada corte de la reserva, pero aplica el mismo margen a todas las horas. Tras un periodo volátil (octubre y noviembre de 2026) la franja se quedó muy ancha para un diciembre tranquilo: en los primeros pronósticos reales contuvo el precio el 100 % de las horas con un ancho medio de 174 €/MWh y un error medio de solo 14,5 €/MWh.
+
+### 7.1 Banda adaptativa
+
+Desde diciembre de 2026 la franja publicada se recalibra cada día (`src/pulso/forecast/banda.py`):
+
+1. Escala del día: error absoluto medio del modelo en los objetivos de los últimos 7 días cuyo precio ya se conoce.
+2. Por horizonte, errores normalizados por la escala del día de emisión, con 112 días de historia (backtest + historial real).
+3. Margen inferior y superior: cuantiles de muestra finita al 90 % de cada cola, multiplicados por la escala actual.
+
+Solo se usan objetivos con fecha igual o anterior al día del pronóstico y precios visibles al corte. Si un horizonte tiene menos de dos semanas de datos, se mantiene la franja conformal.
+
+En el backtest de 365 días la banda adaptativa contiene el precio el 78,6 % de las horas (ancho medio 88 €/MWh), frente al 72,7 % de la franja fija (78 €/MWh). Es algo más ancha de media porque se ensancha en los meses volátiles, pero se estrecha en cuanto el modelo vuelve a acertar: con los datos del 10 de diciembre de 2026 el margen es de unos ±17 €/MWh a D+2 y ±27 €/MWh a D+7. La web compara ambas en la vista «¿Acertamos?».
 
 ## 8. Limitaciones
 

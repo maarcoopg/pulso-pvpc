@@ -1,7 +1,7 @@
 """Datos de la web de Pulso PVPC (la app React de ``web/`` los pinta; Netlify la compila).
 
 Uso: ``python -m pulso.site [--outputs data/outputs] [--site site] [--url https://…]``.
-Lee los mismos ficheros que la app Streamlit (data/outputs) y escribe, sin Node ni Plotly:
+Lee data/outputs y escribe, sin Node ni Plotly:
 
 - ``site/data/web.json``: todo lo que pintan las vistas (Resumen, Próximos días, Ahorro,
   Precisión, Backtest y Método); el contrato está en ``pulso.site.web`` y en
