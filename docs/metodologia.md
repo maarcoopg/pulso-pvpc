@@ -125,7 +125,7 @@ Implementada en `src/pulso/pvpc.py`. Es una aproximación sencilla y medida, no 
 
 ### 3.5 Calculadora de ahorro
 
-Lógica en `app/ahorro.py` y sección «02 · Calculadora de ahorro» de la web. Es una comparación sencilla, sin optimización global.
+Lógica en `src/pulso/ahorro.py` y sección «02 · Calculadora de ahorro» de la web. Es una comparación sencilla, sin optimización global.
 
 - **Entrada.** Energía por uso (kWh) y número de horas consecutivas. Presets: coche eléctrico (40 kWh, 6 h), lavadora (1 kWh, 2 h), lavavajillas (1,2 kWh, 2 h), bomba de calor / ACS (3 kWh, 3 h) y personalizado (por defecto 5 kWh, 3 h).
 - **Bloque óptimo.** Para cada día, busca el bloque contiguo de N horas con precio medio más bajo. El bloque no cruza de un día a otro. La energía se reparte por igual entre esas horas.

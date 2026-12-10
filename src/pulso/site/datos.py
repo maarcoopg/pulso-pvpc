@@ -1,6 +1,6 @@
-"""Lectura de data/outputs para la web estática (mismo criterio que app/datos.py, sin Streamlit).
+"""Lectura de data/outputs para la web estática.
 
-A diferencia de la app, si falta el pronóstico del día el build falla: una web estática
+Si falta el pronóstico del día el build falla: una web estática
 no debe publicar una curva de ejemplo; se queda la versión anterior desplegada.
 """
 
@@ -34,7 +34,7 @@ MODELOS = {
 }  # fmt: skip
 ORDEN_MODELOS = ("lgbm_meteo", "lgbm_direct", "lasso_ar", "persistence_last_day", "lag7_weekly")
 
-# --- Calculadora: mismos valores que app/ahorro.py (un test comprueba que coinciden) ---
+# --- Calculadora: mismos valores que pulso.ahorro (un test comprueba que coinciden) ---
 IMPUESTO_ELECTRICO = 0.0511
 IVA = 0.21
 # (id, nombre, kWh, horas); "personalizado" lleva los valores por defecto de la app.

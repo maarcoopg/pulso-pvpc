@@ -2,8 +2,7 @@
 """Contrato de site/data/web.json: todo lo que pinta la app React (web/) salvo la calculadora,
 que lee site/data/forecast.json, y el explorador del backtest, que lee site/data/backtest/*.json.
 
-Solo datos y textos planos: la presentación vive en web/. Mismas cifras y textos que la app
-Streamlit (app/), que sigue siendo la referencia.
+Solo datos y textos planos: la presentación vive en web/.
 """
 
 from __future__ import annotations

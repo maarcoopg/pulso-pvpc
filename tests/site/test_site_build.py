@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import date
 from pathlib import Path
 
@@ -11,13 +10,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from pulso import ahorro
 from pulso.site import build, datos
+from tests.ejemplo import forecast_de_ejemplo
 
 RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / "app"))
-
-import ahorro  # noqa: E402
-from ejemplo import forecast_de_ejemplo  # noqa: E402
 
 CLAVES = {"run_date", "cutoff_utc", "generated_utc", "days", "pvpc_accuracy", "taxes", "presets"}
 CLAVES_DIA = {"date", "label", "kind", "horizon", "hours"}

@@ -17,10 +17,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = [
-    "streamlit>=1.46",
-    "plotly>=5.24",
-]
 # La web (python -m pulso.site) ya no necesita Plotly: solo escribe JSON para web/.
 site = []
 dev = [
