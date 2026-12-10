@@ -1,21 +1,15 @@
-"""Calculadora de ahorro de la web (app/ahorro.py) y su sección en Streamlit."""
+"""Calculadora de ahorro (pulso.ahorro): la referencia que replica site/assets/ahorro.js."""
 
 from __future__ import annotations
 
-import json
-import sys
 from datetime import date, datetime, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
 import pytest
 
-APP = Path(__file__).resolve().parents[1] / "app"
-sys.path.insert(0, str(APP))
-
-import ahorro  # noqa: E402
+from pulso import ahorro
 
 TZ = ZoneInfo("Europe/Madrid")
 F = ahorro.FACTOR_IMPUESTOS
@@ -136,56 +130,3 @@ def test_mae_horizonte():
     assert ahorro.mae_horizonte({"mae_by_horizon": {"7": {"mae": 20}}}, 7) == 20
     assert np.isnan(ahorro.mae_horizonte({}, 2))
     assert np.isnan(ahorro.mae_horizonte({"mae_by_horizon": [1, 2]}, 2))
-
-
-# --- Sección en la web (Streamlit AppTest) ---------------------------------------
-
-
-def _salidas(tmp: Path, con_pvpc: bool) -> None:
-    from ejemplo import forecast_de_ejemplo
-
-    df, meta = forecast_de_ejemplo(date(2026, 12, 2))
-    if con_pvpc:
-        df["pvpc_eur_mwh"] = df["yhat"] * 1.1 + 60
-        df["pvpc_p10"] = df["yhat_p10"] * 1.1 + 60
-        df["pvpc_p90"] = df["yhat_p90"] * 1.1 + 60
-        df["tariff_period"] = "P2"
-        resumen = {"mae_map": 8.0, "mae_by_horizon": {"2": 21.3, "7": 30.2},
-                   "mae_by_period": {"P1": 25.0}, "n": 8000,
-                   "test_start": "2025-11-25", "test_end": "2026-11-24"}  # fmt: skip
-        (tmp / "pvpc_validation_summary.json").write_text(json.dumps(resumen), encoding="utf-8")
-    df.to_parquet(tmp / "forecast_latest.parquet")
-    (tmp / "forecast_latest.json").write_text(json.dumps(meta), encoding="utf-8")
-
-
-def _html(at) -> str:
-    return " ".join(str(getattr(e, "proto", e)) for e in at.get("html"))
-
-
-@pytest.mark.parametrize("con_pvpc", [False, True])
-def test_seccion_calculadora(tmp_path, monkeypatch, con_pvpc):
-    pytest.importorskip("streamlit.testing.v1")
-    import datos
-    from streamlit.testing.v1 import AppTest
-
-    _salidas(tmp_path, con_pvpc)
-    monkeypatch.setattr(datos, "OUTPUTS_DIR", tmp_path)
-    at = AppTest.from_file(str(APP / "streamlit_app.py"), default_timeout=60).run()
-    assert not at.exception
-    html = _html(at)
-    assert "02 · Calculadora de ahorro" in html
-    assert ("validación del 25 de noviembre de 2025" in html) is con_pvpc
-    assert ("Sin PVPC estimado" in html) is (not con_pvpc)
-    assert ("mayorista publicado · PVPC estimado" in html) is con_pvpc
-    assert ("ordenan por el precio de OMIE" in html) is (not con_pvpc)
-    assert "franja " in html  # la vista «Todos» también da la franja de coste
-    assert ("se equivoca de media 21 €/MWh a 2 días" in html) is con_pvpc
-    assert ("impuesto eléctrico (5,11 %)" in html) is con_pvpc
-
-    at.selectbox(key="calc_preset").set_value("Lavadora").run()
-    assert not at.exception
-    assert at.number_input(key="calc_kwh_Lavadora").value == pytest.approx(1.0)
-    assert len(at.get("button_group")[0].proto.options) == 8  # "Todos" + D+1..D+7
-    at.get("button_group")[0].set_value(date(2026, 12, 5)).run()
-    assert not at.exception
-    assert "mejor bloque" in _html(at)

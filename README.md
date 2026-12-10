@@ -91,7 +91,8 @@ flowchart LR
     F --> G[Variables por corte original]
     G --> H[LightGBM P10/P50/P90<br/>LASSO-AR<br/>referencias]
     H --> I[(data/outputs)]
-    I --> J[Web Streamlit]
+    I --> J[python -m pulso.site<br/>site/data/*.json]
+    J --> K[Web React en Netlify<br/>web/ → site/]
 ```
 
 1. `pulso-ingest` descarga los precios de OMIE, los datos de demanda y PVPC de REData y las previsiones meteorológicas de Open-Meteo, y los guarda en `data/`.
@@ -127,20 +128,18 @@ flowchart LR
 
 ```text
 pulso-pvpc/
-├── app/                      Web Streamlit (solo lectura de data/outputs/)
-│   ├── streamlit_app.py      Página principal
-│   ├── datos.py              Carga de ficheros y avisos
-│   ├── ahorro.py             Lógica de la calculadora de ahorro (sin Streamlit)
-│   ├── graficos.py           Gráficos Plotly
-│   ├── estilo.py             Estilos CSS
-│   └── ejemplo.py            Pronóstico de ejemplo si falta el real
+├── web/                      App React (Vite + TypeScript): barra lateral y vistas
+├── site/                     Web publicada: data/*.json (Python) + index.html y app/ (Vite)
+├── app/streamlit_app.py      Redirección de la antigua web de Streamlit a Netlify
 ├── src/pulso/
 │   ├── config.py             Rutas, zona horaria, fechas y URLs de las fuentes
 │   ├── ingest/               Descarga y normalización (OMIE, REData, Open-Meteo, reglas de publicación)
 │   ├── features/             Variables por corte original y calendario
 │   ├── models/               Referencias, LightGBM, LASSO-AR, tuning y params.json
 │   ├── backtest/             Motor walk-forward, métricas y CLI
-│   ├── forecast/             Pronóstico diario y escritura de resultados
+│   ├── forecast/             Pronóstico diario, banda adaptativa y escritura de resultados
+│   ├── site/                 Datos de la web (site/data/*.json)
+│   ├── ahorro.py             Lógica de la calculadora de ahorro (referencia de site/assets/ahorro.js)
 │   └── pvpc.py               Estimación del PVPC y su validación
 ├── tests/                    Pruebas unitarias (incluye prueba anti-fuga)
 ├── data/
@@ -151,9 +150,10 @@ pulso-pvpc/
 │   ├── metodologia.md        Detalle técnico del método y de la evaluación
 │   ├── fuentes.md            Fuentes de datos y atribuciones
 │   └── img/                  Capturas de la web
-├── .streamlit/config.toml    Configuración de Streamlit
+├── .github/                  CI y tarea diaria (pronóstico y web cada día)
+├── netlify.toml              Compilación y publicación de la web en Netlify
 ├── pyproject.toml            Dependencias, extras y comandos de consola
-├── requirements.txt          Dependencias para despliegue (instala el paquete con el extra app)
+├── requirements.txt          Solo para la redirección de Streamlit Community Cloud
 └── LICENSE                   Licencia MIT
 ```
 
@@ -169,7 +169,7 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
 # 2. Instalar el paquete con las dependencias de desarrollo y de la web
-python -m pip install -e ".[dev,app]"
+python -m pip install -e ".[dev,site]"
 
 # 3. Actualizar los datos de OMIE, REData y Open-Meteo (incremental, hasta mañana si ya está publicado)
 pulso-ingest
@@ -181,8 +181,9 @@ pulso-backtest --models lag7 persistence lgbm lasso_ar --start-date 2025-11-25 -
 # 5. Generar el pronóstico del día (escribe data/outputs/forecast_*)
 python -m pulso.forecast
 
-# 6. Arrancar la web en local
-streamlit run app/streamlit_app.py
+# 6. Generar los datos de la web y arrancarla en local (necesita Node 22)
+python -m pulso.site
+cd web; npm ci; npm run dev; cd ..
 
 # 7. Ejecutar las pruebas (sin red)
 pytest
@@ -204,12 +205,16 @@ Para usar otra carpeta de datos, define la variable de entorno `PULSO_DATA_DIR` 
 
 ## Despliegue
 
-La web está preparada para Streamlit Community Cloud: repositorio de GitHub, archivo principal `app/streamlit_app.py` y dependencias en `requirements.txt`. La web lee `data/outputs/`, así que los ficheros de resultados deben estar actualizados en el repositorio antes de publicar.
+La web se publica en Netlify (https://pulso-pvpc.netlify.app) con cada push a `main`: Netlify compila `web/` dentro de `site/` (`netlify.toml`). Los datos (`site/data/*.json`) los genera `python -m pulso.site`.
+
+La tarea diaria (`.github/workflows/diario.yml`, ver `.github/DIARIO.md`) descarga los datos, pronostica a las 14:00, regenera la web y sube el resultado a `main`. Una función programada de Netlify la lanza cada día como respaldo del cron de GitHub.
+
+La antigua web de Streamlit Community Cloud se ha retirado: `app/streamlit_app.py` solo redirige a Netlify para no romper enlaces antiguos.
 
 ## Hoja de ruta
 
 - **PVPC nivel B.** Aproximar la componente de futuros del PVPC con el histórico reciente del precio spot y comparar su error con el nivel A.
-- **Actualización diaria automática.** Ejecutar la ingesta y el pronóstico de forma programada.
+- **Futuros OMIP.** Usar los futuros del mercado como variable para los horizontes largos.
 
 ## Fuentes, atribuciones y aviso
 
