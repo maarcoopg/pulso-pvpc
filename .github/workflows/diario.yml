@@ -80,8 +80,10 @@ jobs:
         if: steps.hecho.outputs.saltar != '1' && env.PRONOSTICO == '1'
         run: python .github/comprobar_pronostico.py
 
+      # También sin pronóstico: por la mañana ya está el precio real de hoy (PVPC de REE y OMIE)
+      # y la portada debe enseñarlo en vez de seguir con lo de ayer a las 14:00.
       - name: Regenerar la web
-        if: steps.hecho.outputs.saltar != '1' && env.PRONOSTICO == '1'
+        if: steps.hecho.outputs.saltar != '1'
         run: python -m pulso.site
 
       - name: Subir a main

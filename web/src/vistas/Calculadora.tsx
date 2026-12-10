@@ -31,7 +31,7 @@ export default function Calculadora({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="02 · Calculadora de ahorro" titulo="Cuándo poner un consumo grande y cuánto se ahorra.">
+      <Cabecera kicker="03 · Calculadora de ahorro" titulo="Cuándo poner un consumo grande y cuánto se ahorra.">
         Elige un aparato, cuántas horas seguidas necesita y el día. Se busca el bloque de horas más barato
         y se compara con el precio medio del día y con el peor bloque.
       </Cabecera>

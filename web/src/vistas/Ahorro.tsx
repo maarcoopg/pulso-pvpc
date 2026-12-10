@@ -18,7 +18,7 @@ export default function Ahorro({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="03 · Ahorro frente al oráculo" titulo="¿Cuánto del ahorro posible se lleva quien sigue a Pulso?">
+      <Cabecera kicker="04 · Ahorro frente al oráculo" titulo="¿Cuánto del ahorro posible se lleva quien sigue a Pulso?">
         Cada día del backtest se elige el bloque de horas más barato según el pronóstico a 2 días y se compara con el que habría
         elegido un oráculo que ya conociera el precio real. {o.periodo.inicio} – {o.periodo.fin}.
       </Cabecera>
