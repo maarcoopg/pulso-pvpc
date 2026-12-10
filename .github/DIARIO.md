@@ -5,7 +5,7 @@ arranca de verdad, porque GitHub retrasa a veces los cron muchas horas:
 
 | Arranca (hora peninsular) | Qué hace |
 |---|---|
-| antes de las 11:30 | **temprano**: descarga OMIE, REData y Open-Meteo (con plazo antes del corte) y sube solo datos |
+| antes de las 11:30 | **temprano**: descarga OMIE, REData y Open-Meteo (con plazo antes del corte), regenera la web con el precio real de hoy (sin tocar el pronóstico) y lo sube |
 | 11:30 – 13:50 | **a tiempo**: espera a que OMIE publique mañana, descarga el resto, espera al corte de las 14:00 y pronostica |
 | después de las 13:50 | **tarde**: pronostica con lo ya guardado (todo anterior al corte) y luego descarga datos nuevos para mañana |
 
