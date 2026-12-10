@@ -22,6 +22,25 @@ export type Backtest = {
   horizontes: number[]; meses: {id: string; label: string}[];
   stats: Record<string, Record<string, unknown> & {cov_h: number}>; h0: number; m0: string;
 };
+type Cob = {cobertura: number | null; ancho: number | null; n: number};
+export type Acertamos = {
+  desde: string; hasta: string; n_dias: number; n_horas: number;
+  modelos: {id: string; nombre: string; mae: number | null; principal: boolean}[];
+  por_h: {h: number; mae: number | null; mae_ref: number | null; n: number}[];
+  franja: Cob;
+  dias: {
+    date: string; label: string; horas: string[]; real: (number | null)[];
+    pron: {h: number; run_date: string; run_label: string; yhat: (number | null)[]; lo: (number | null)[]; hi: (number | null)[];
+      mae: number | null; mae_ref: number | null; dentro: number | null}[];
+  }[];
+  banda: {
+    nominal: number; escala_dias: number; ventana_dias: number;
+    backtest: {fija: Cob; adaptativa: Cob}; real: {publicada: Cob; adaptativa: Cob};
+    por_mes: {mes: string; label: string; mae: number | null; fija: Cob; adaptativa: Cob}[];
+    real_por_dia: {run_date: string; label: string; publicada: number | null; adaptativa: number | null}[];
+    hoy: {metodo: string; escala: number | null; horizontes: Record<string, {abajo: number; arriba: number; n: number}>} | null;
+  } | null;
+};
 export type Web = {
   generado: string; run_date: string; actualizado: string; corte: string; nominal: number; avisos: string[];
   autor: string; linkedin: string;
@@ -34,6 +53,7 @@ export type Web = {
   hoy: {days: DiaHoy[]} | null;
   oraculo: Oraculo | null;
   periodo: string | null;
+  acertamos?: boolean;
 };
 
 export async function cargarWeb(): Promise<Web> {

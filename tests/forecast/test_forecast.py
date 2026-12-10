@@ -325,3 +325,43 @@ def test_publish_order(data, spy, tmp_path, monkeypatch):
     forecast.write_forecast(frame, meta, tmp_path)
     assert targets == ["forecast_history.parquet", "forecast_latest.parquet",
                        "forecast_latest.json"]
+
+
+def _pasados(inicio: str, fin: str, ruido: float, semilla: int = 1) -> pd.DataFrame:
+    import numpy as np
+
+    rng = np.random.default_rng(semilla)
+    filas = []
+    for run in pd.date_range(inicio, fin, freq="D"):
+        for h in range(2, 8):
+            t = (run + pd.Timedelta(days=h)).date()
+            horas = pd.date_range(pd.Timestamp(t, tz="Europe/Madrid"), periods=24, freq="h")
+            filas.append(pd.DataFrame({
+                "origen": "backtest", "run_date": run.date(), "target_date": t, "horizon": h,
+                "start_utc": horas.tz_convert("UTC"), "yhat": 42 + rng.normal(0, ruido, 24),
+                "yhat_p10": 0.0, "yhat_p90": 100.0,
+            }))  # fmt: skip
+    return pd.concat(filas, ignore_index=True)
+
+
+def test_banda_adaptativa_con_pronosticos_pasados(data, spy):
+    frame, metadata = forecast.run_forecast(data, "2026-12-01", pasados=_pasados(
+        "2026-09-01", "2026-11-29", 3.0))  # fmt: skip
+    assert metadata["banda"]["metodo"] == "adaptativa"
+    main = frame[frame.model.eq("lgbm_meteo")]
+    ancho = main.yhat_p90 - main.yhat_p10
+    assert ancho.max() < 20  # la del modelo (30..50) era 20; el error reciente es ~3
+    assert main.yhat_p10.le(main.yhat).all() and main.yhat.le(main.yhat_p90).all()
+    assert main.pvpc_p10.le(main.pvpc_eur_mwh).all()
+    # pronósticos cuyos objetivos aún no tienen precio al corte no cambian nada
+    futuros = _pasados("2026-11-30", "2026-12-08", 500.0, semilla=2)
+    _, meta2 = forecast.run_forecast(data, "2026-12-01", pasados=pd.concat(
+        [_pasados("2026-09-01", "2026-11-29", 3.0), futuros]))  # fmt: skip
+    assert meta2["banda"] == metadata["banda"]
+
+
+def test_sin_pasados_se_publica_la_franja_conformal(data, spy):
+    frame, metadata = forecast.run_forecast(data, "2026-12-01")
+    assert metadata["banda"] == {"metodo": "conformal"}
+    main = frame[frame.model.eq("lgbm_meteo")]
+    assert main.yhat_p10.eq(30).all() and main.yhat_p90.eq(50).all()

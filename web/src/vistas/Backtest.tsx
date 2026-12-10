@@ -32,7 +32,7 @@ export default function Backtest({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="05 · Explorador del backtest" titulo="Pronóstico frente a lo que pasó, mes a mes.">
+      <Cabecera kicker="06 · Explorador del backtest" titulo="Pronóstico frente a lo que pasó, mes a mes.">
         Cada punto azul se calculó con los datos disponibles a las {w.corte} de {h} día{h > 1 ? 's' : ''} antes, sin mirar el futuro.
         La línea clara es el precio real.
       </Cabecera>

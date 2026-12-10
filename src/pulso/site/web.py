@@ -87,7 +87,8 @@ def _texto_cobertura(resumen: pd.DataFrame | None, principal: str, nominal: int)
             peor = meses.loc[meses["cov"].idxmin()]
             texto += (f", y en {mes_legible(str(peor['value']))} se quedó en un "
                       f"{num(peor['cov'] * 100, 0)} %")  # fmt: skip
-        return texto + ". Se documenta como limitación conocida; recalibrar la banda es el siguiente paso."
+        return texto + (". Por eso la franja publicada ahora se recalibra cada día con el error "
+                        "reciente: ver «¿Acertamos?».")
     if lo > nominal + 1:
         return texto + ": es algo más ancha de lo necesario (conservadora)."
     return texto + ": está bien calibrada."
