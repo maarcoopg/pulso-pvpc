@@ -109,23 +109,28 @@ def forecast_json(ent: Entradas, pub: pd.DataFrame, fc: pd.DataFrame) -> dict:
     }
 
 
-def _leer_anyo(carpeta: Path, anyo: int, col: str) -> pd.DataFrame | None:
-    """Parquet anual de una fuente ingerida (p. ej. redata_pvpc_2026.parquet), o None."""
-    for f in sorted(carpeta.glob(f"*_{anyo}.parquet")):
-        try:
-            df = pd.read_parquet(f, columns=["start_utc", col])
-            df["start_utc"] = pd.to_datetime(df["start_utc"], utc=True)
-        except Exception:
-            return None
-        return df
-    return None
+def _leer_mes(carpeta: Path, dia, col: str) -> pd.DataFrame | None:
+    """Datos de una fuente ingerida para el mes de ``dia`` (redata_pvpc_2026-12.parquet), o None.
+
+    Acepta también el fichero anual antiguo (redata_pvpc_2026.parquet) por si aún no se migró.
+    """
+    files = [*carpeta.glob(f"*_{dia:%Y-%m}.parquet"), *carpeta.glob(f"*_{dia:%Y}.parquet")]
+    try:
+        partes = [pd.read_parquet(f, columns=["start_utc", col]) for f in sorted(files)]
+    except Exception:
+        return None
+    if not partes:
+        return None
+    df = pd.concat(partes, ignore_index=True)
+    df["start_utc"] = pd.to_datetime(df["start_utc"], utc=True)
+    return df
 
 
 def _real(datos_dir: Path, dia, es_pvpc: bool) -> pd.DataFrame | None:
     """Precio real ya ingerido del día local `dia`: PVPC de REE o OMIE mayorista."""
     carpeta, col = ((datos_dir / "raw" / "redata_pvpc", "pvpc_eur_mwh") if es_pvpc
                     else (datos_dir / "processed" / "spot_hourly", "price_es"))  # fmt: skip
-    df = _leer_anyo(carpeta, dia.year, col)
+    df = _leer_mes(carpeta, dia, col)
     if df is None:
         return None
     df = df[df["start_utc"].dt.tz_convert(TZ).dt.date == dia].rename(columns={col: "v"})

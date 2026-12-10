@@ -177,7 +177,7 @@ def _anual(carpeta: Path, nombre: str, col: str, dia: str, valor: float, horas: 
     carpeta.mkdir(parents=True, exist_ok=True)
     t = pd.date_range(dia, periods=horas, freq="h", tz="Europe/Madrid").tz_convert("UTC")
     pd.DataFrame({"start_utc": t, col: valor + np.arange(horas)}).to_parquet(
-        carpeta / f"{nombre}_{t[0].year}.parquet")
+        carpeta / f"{nombre}_{t[0].tz_convert(datos.TZ):%Y-%m}.parquet")
 
 
 def test_panel_hoy_prefiere_el_precio_real(tmp_path, site):

@@ -19,7 +19,7 @@ def test_generation_incremental_storage(monkeypatch, full, last):
     monkeypatch.setattr(cli, "_last_local_day", lambda directory: last)
     monkeypatch.setattr(cli, "report_spot_quality", lambda: True)
     monkeypatch.setattr(cli.redata, "fetch_generation", lambda a, b: calls.append((a, b)) or frame)
-    monkeypatch.setattr(cli.storage, "upsert_by_year", lambda f, d: stored.append((f, d)))
+    monkeypatch.setattr(cli.storage, "upsert_by_month", lambda f, d: stored.append((f, d)))
     args = ["--sources", "generation"] + (["--full"] if full else [])
     assert cli.main(args) == 0
     assert calls == [(last - timedelta(days=10) if last else config.HISTORY_START, today)]

@@ -55,9 +55,9 @@ def test_upsert_keeps_first_seen_metadata_when_value_unchanged(tmp_path):
     t1 = pd.Timestamp("2026-02-01", tz="UTC")
     start = pd.date_range("2025-06-01", periods=3, freq="h", tz="UTC")
     first = pd.DataFrame({"start_utc": start, "v": [1.0, 2.0, 3.0], "downloaded_utc": t0})
-    storage.upsert_by_year(first, tmp_path / "ds")
+    storage.upsert_by_month(first, tmp_path / "ds")
     again = pd.DataFrame({"start_utc": start, "v": [1.0, 2.5, 3.0], "downloaded_utc": t1})
-    storage.upsert_by_year(again, tmp_path / "ds")
+    storage.upsert_by_month(again, tmp_path / "ds")
     out = storage.read_dataset(tmp_path / "ds")
     assert list(out["downloaded_utc"]) == [t0, t1, t0]
     assert list(out["v"]) == [1.0, 2.5, 3.0]

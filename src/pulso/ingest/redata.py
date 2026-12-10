@@ -202,4 +202,4 @@ def reannotate_demand(directory: Path) -> list[Path]:
         return []
     columns = list(stored.columns)
     out = meta.annotate(stored, _demand_rule(stored["start_utc"]))[columns]
-    return storage.upsert_by_year(out, directory, preserve=())
+    return storage.upsert_by_month(out, directory, preserve=())
