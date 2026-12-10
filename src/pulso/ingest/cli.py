@@ -49,8 +49,8 @@ def _stored_hole_days() -> list[date]:
 
 
 def _store_omie(result: omie.DownloadResult) -> None:
-    storage.upsert_by_year(result.data, config.OMIE_RAW_DIR, key=("start_utc",))
-    storage.upsert_by_year(omie.to_hourly(result.data), config.SPOT_HOURLY_DIR)
+    storage.upsert_by_month(result.data, config.OMIE_RAW_DIR, key=("start_utc",))
+    storage.upsert_by_month(omie.to_hourly(result.data), config.SPOT_HOURLY_DIR)
 
 
 def ingest_omie(start: date | None, end: date, full: bool, workers: int) -> None:
@@ -102,7 +102,7 @@ def ingest_redata_series(
     if first > end:
         return
     log.info("REData %s: %s..%s", name, first, end)
-    storage.upsert_by_year(fetch(first, end), directory)
+    storage.upsert_by_month(fetch(first, end), directory)
 
 
 def ingest_meteo(start: date | None, end: date, full: bool) -> None:
@@ -121,7 +121,7 @@ def ingest_meteo(start: date | None, end: date, full: bool) -> None:
     if first > end:
         return
     frame = drop_unavailable_runs(openmeteo.download_range(first, end), _now_utc())
-    storage.upsert_by_year(frame, config.METEO_DIR, key=("start_utc", "point", "lead_days"))
+    storage.upsert_by_month(frame, config.METEO_DIR, key=("start_utc", "point", "lead_days"))
 
 
 def _now_utc() -> pd.Timestamp:
