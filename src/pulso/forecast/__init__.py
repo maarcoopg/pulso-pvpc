@@ -17,6 +17,7 @@ from pulso.backtest.cli import _git_version
 from pulso.backtest.engine import _expected, _validate, as_of, prepare_data
 from pulso.config import MARKET_TZ, OUTPUTS_DIR
 from pulso.features import feature_run_time
+from pulso.forecast import banda
 from pulso.models.base import DataBundle
 from pulso.models.baselines import Lag7Weekly, PersistenceLastDay
 from pulso.models.lgbm import PARAMS_PATH, LightGBMDirect
@@ -40,8 +41,12 @@ def run_forecast(
     run_date: date | str | None = None,
     run_time_local: str = "14:00",
     *, allow_future: bool = False,
+    pasados: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Entrena LightGBM (con meteo) y rivales; no necesita reales de los días pronosticados.
+
+    ``pasados`` (ver ``banda.pronosticos_pasados``) activa la banda adaptativa del modelo
+    principal; sin ellos se publica la franja conformal de LightGBM.
 
     El modelo principal exige el dataset ``meteo`` (ya pasado por ``meteo_publication``):
     sin él falla en vez de degradarse en silencio a un modelo sin meteorología.
@@ -105,6 +110,10 @@ def run_forecast(
         log.warning(message)
         warnings.append(message)
     result = pd.concat(parts, ignore_index=True)
+    info_banda = {"metodo": "conformal"}
+    if pasados is not None and len(pasados):
+        err = banda.errores(pasados, spot)  # solo precios visibles al corte
+        result, info_banda = banda.ajustar(result, err, day, MAIN_MODEL)
     if pvpc_error:
         warnings.append(pvpc_error)
         for column in PVPC_COLUMNS:
@@ -132,7 +141,7 @@ def run_forecast(
         "main_model": models[0].name, "model_generation": MODEL_GENERATION,
         "use_meteo": True,
         "hyperparameters": {models[0].name: models[0].params},
-        "quantiles": [0.1, 0.9], "conformal": models[0].conformal,
+        "quantiles": [0.1, 0.9], "conformal": models[0].conformal, "banda": info_banda,
         "seed": models[0].seed,
         "omie_d1_published": available, "warnings": warnings,
         "pvpc_coefs": pvpc_coefs,

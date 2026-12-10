@@ -1,10 +1,11 @@
 import {AnimatePresence, motion, MotionConfig} from 'motion/react';
-import {BookOpen, Calculator, CalendarDays, ChartLine, ExternalLink, LayoutDashboard, PiggyBank, Target} from 'lucide-react';
+import {BookOpen, Calculator, CalendarDays, ChartLine, ExternalLink, LayoutDashboard, ListChecks, PiggyBank, Target} from 'lucide-react';
 import {type ComponentType, useEffect, useState} from 'react';
 import {cargarWeb, type Web} from './lib/datos';
 import {escalonado} from './comp/ui';
 import Inicio from './vistas/Inicio';
 import Proximos from './vistas/Proximos';
+import Acertamos from './vistas/Acertamos';
 import Calculadora from './vistas/Calculadora';
 import Ahorro from './vistas/Ahorro';
 import Precision from './vistas/Precision';
@@ -15,6 +16,7 @@ type Vista = {id: string; nombre: string; corto: string; icono: ComponentType<{s
 const VISTAS: Vista[] = [
   {id: 'inicio', nombre: 'Resumen', corto: 'Hoy', icono: LayoutDashboard, C: Inicio},
   {id: 'proximos', nombre: 'Próximos días', corto: 'Días', icono: CalendarDays, C: Proximos},
+  {id: 'acertamos', nombre: '¿Acertamos?', corto: 'Aciertos', icono: ListChecks, C: Acertamos, hay: w => !!w.acertamos},
   {id: 'calculadora', nombre: 'Calculadora', corto: 'Calcular', icono: Calculator, C: Calculadora},
   {id: 'ahorro', nombre: 'Ahorro', corto: 'Ahorro', icono: PiggyBank, C: Ahorro, hay: w => !!w.oraculo},
   {id: 'precision', nombre: 'Precisión', corto: 'Precisión', icono: Target, C: Precision, hay: w => !!w.precision},

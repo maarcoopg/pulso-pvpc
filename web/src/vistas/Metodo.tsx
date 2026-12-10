@@ -11,7 +11,7 @@ export default function Metodo({w}: {w: Web}) {
   ];
   return (
     <>
-      <Cabecera kicker="06 · Método y límites" titulo="Cómo se ha hecho y qué no promete." />
+      <Cabecera kicker="07 · Método y límites" titulo="Cómo se ha hecho y qué no promete." />
       <div className="rejilla dos">
         {puntos.map(p => (
           <Cristal key={p.t} className="metodo"><span className="kpi-icono"><p.I size={18} /></span><h3>{p.t}</h3><p>{p.d}</p></Cristal>

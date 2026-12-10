@@ -107,7 +107,7 @@ flowchart LR
 - **Walk-forward.** No hay validación cruzada aleatoria. El modelo se entrena con fechas anteriores a cada ejecución y se reentrena cada 28 días.
 - **Ablación controlada.** La comparación con y sin meteorología usa las mismas fechas, la misma ventana de entrenamiento y los mismos hiperparámetros. La única diferencia son las variables meteorológicas.
 - **Hiperparámetros elegidos con bloques anteriores al periodo de evaluación.** La búsqueda usa cuatro bloques de ocho semanas entre diciembre de 2024 y octubre de 2025, con criterio de MAE medio. La configuración queda congelada en `src/pulso/models/params.json`.
-- **Intervalos calibrados.** Los cuantiles P10 y P90 se corrigen con calibración conformal (CQR) usando una reserva temporal de 56 días previa al modelo final.
+- **Intervalos calibrados.** Los cuantiles P10 y P90 se corrigen con calibración conformal (CQR) y, desde diciembre de 2026, la franja publicada se reescala cada día con el error de los últimos 7 días ya comprobados (banda adaptativa; [metodología, sección 7.1](docs/metodologia.md#71-banda-adaptativa)). En el backtest sube la cobertura del 72,7 % al 78,6 %.
 - **Métricas frente a una referencia.** El resultado se expresa como mejora sobre la persistencia, no como error absoluto aislado.
 - **Limitaciones declaradas.** Ver la sección siguiente. Los detalles están en [docs/metodologia.md](docs/metodologia.md).
 
@@ -116,7 +116,7 @@ flowchart LR
 - **Historial meteorológico corto.** Las corridas usadas empiezan en marzo de 2024, así que el periodo de entrenamiento con meteorología es de unos 20 meses antes del periodo de evaluación. Las filas anteriores a marzo de 2024 no tienen variables meteorológicas; LightGBM las trata como valores ausentes.
 - **Puntos fijos, no agregados nacionales.** Las variables son medias de puntos representativos (viento en Burgos, Galicia y Zaragoza; radiación en Sevilla, Ciudad Real y Badajoz; temperatura en Madrid y Barcelona). No son la generación eólica y solar ponderada del sistema.
 - **D+7 sin meteorología.** Con la regla de corte, el horizonte D+7 no dispone de previsiones útiles. Su mejora (0,3 % frente al modelo sin meteorología) es coherente con ello.
-- **Cobertura por debajo del nominal.** La cobertura del intervalo P10–P90 del modelo principal está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal.
+- **Cobertura por debajo del nominal.** La cobertura del intervalo P10–P90 del modelo principal está entre el 71 % y el 77 % según el horizonte, frente al 80 % nominal. La banda adaptativa la acerca al 78,6 %.
 - **Mejora no uniforme.** La mejora sobre la persistencia depende del mes y de la hora. Los desgloses mensual y por hora de la [metodología](docs/metodologia.md) (secciones 6.2 y 6.3) corresponden al modelo sin meteorología. Las horas 23 y 0 tampoco mejoran la referencia en esa versión.
 - **Sesgo de selección no cuantificado.** La configuración final se eligió por bloques anteriores al periodo de evaluación, pero el diseño del proyecto ha pasado por más de una iteración con ese mismo periodo a la vista. Conviene leer el 17,6 % como una estimación orientativa.
 - **Solo mercado diario.** No se modelan mercados intradiarios ni servicios de ajuste.

@@ -3,9 +3,9 @@
 import argparse
 from datetime import date
 
-from pulso.config import DEMAND_DIR, METEO_DIR, PVPC_DIR, SPOT_HOURLY_DIR
+from pulso.config import DEMAND_DIR, METEO_DIR, OUTPUTS_DIR, PVPC_DIR, SPOT_HOURLY_DIR
 from pulso.features import meteo_publication
-from pulso.forecast import run_forecast, write_forecast
+from pulso.forecast import MAIN_MODEL, banda, run_forecast, write_forecast
 from pulso.ingest.storage import read_dataset
 
 
@@ -24,7 +24,8 @@ def main(argv: list[str] | None = None) -> None:
     # Obligatorio: run_forecast falla con un mensaje claro si viene vacío.
     data["meteo"] = meteo_publication(read_dataset(METEO_DIR))
     frame, metadata = run_forecast(data, args.run_date, args.run_time_local,
-                                   allow_future=args.allow_future)
+                                   allow_future=args.allow_future,
+                                   pasados=banda.pronosticos_pasados(OUTPUTS_DIR, MAIN_MODEL))
     write_forecast(frame, metadata)
     print(f"Pronóstico {metadata['run_date']}: {len(frame)} filas guardadas.")
 

@@ -25,7 +25,7 @@ CLAVES_HORA = {"start_utc", "label", "spot", "spot_p10", "spot_p90", "pvpc", "pv
                "pvpc_p90", "period"}  # fmt: skip
 CLAVES_WEB = {"generado", "run_date", "actualizado", "corte", "nominal", "avisos", "autor",
               "linkedin", "hero", "proximos", "precision", "cobertura", "backtest", "calculadora",
-              "hoy", "oraculo", "periodo", "tz", "url"}  # fmt: skip
+              "hoy", "oraculo", "periodo", "tz", "url", "acertamos"}  # fmt: skip
 
 
 def _salidas_sinteticas(carpeta: Path, run_date: date, pvpc: bool = False) -> Path:

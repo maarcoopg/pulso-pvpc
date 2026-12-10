@@ -269,7 +269,7 @@ input[type=range] { flex: 1; accent-color: var(--azul); }
   .app { grid-template-columns: 1fr; padding: .9rem .9rem 6.5rem; }
   .lateral { position: fixed; z-index: 10; left: .6rem; right: .6rem; bottom: max(.6rem, env(safe-area-inset-bottom)); top: auto; height: auto; padding: .35rem; border-radius: 22px; }
   .marca, .lateral-sub, .lateral-pie { display: none; }
-  .lateral ul { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .15rem; overflow-x: auto; scrollbar-width: none; }
+  .lateral ul { grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr); gap: .15rem; overflow-x: auto; scrollbar-width: none; }
   .lateral nav a { flex-direction: column; gap: .2rem; padding: .5rem .2rem; font-size: .64rem; justify-content: center; border-radius: 16px; min-width: 54px; }
   .nav-fondo { border-radius: 16px; }
   .nav-txt { display: none; } .nav-corto { display: block; }
@@ -291,3 +291,17 @@ input[type=range] { flex: 1; accent-color: var(--azul); }
   .fondo i, .latido { animation: none; }
   * { scroll-behavior: auto !important; }
 }
+
+/* --- ¿Acertamos? --- */
+.dias-sel, .antelacion { display: flex; gap: .25rem; padding: .25rem; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--cristal-borde); overflow-x: auto; scrollbar-width: thin; }
+.dias-sel button, .antelacion button { position: relative; flex: none; border: 0; background: none; cursor: pointer; padding: .45rem .8rem; border-radius: 10px; font-size: .82rem; color: var(--tinta-2); white-space: nowrap; }
+.dias-sel button > span:last-child, .antelacion button > b, .antelacion button > small { position: relative; }
+.dias-sel button[aria-pressed="true"], .antelacion button[aria-pressed="true"] { color: #fff; }
+.antelacion { margin: .7rem 0 .4rem; }
+.antelacion button { display: grid; justify-items: center; gap: .1rem; min-width: 4.2rem; }
+.antelacion button b { font-weight: 500; }
+.antelacion button small { font-size: .68rem; opacity: .75; }
+.antelacion .play { min-width: 0; display: grid; place-items: center; width: 2.6rem; color: #fff; background: rgba(255,255,255,.07); }
+.antelacion .play:hover { background: rgba(255,255,255,.12); }
+.leyenda .fantasma { background: var(--tinta-2); opacity: .35; height: 2px; border-radius: 1px; }
+.nota-cristal p + p { margin-top: .6rem; }
