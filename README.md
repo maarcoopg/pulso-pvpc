@@ -130,7 +130,6 @@ flowchart LR
 pulso-pvpc/
 ├── web/                      App React (Vite + TypeScript): barra lateral y vistas
 ├── site/                     Web publicada: data/*.json (Python) + index.html y app/ (Vite)
-├── app/streamlit_app.py      Redirección de la antigua web de Streamlit a Netlify
 ├── src/pulso/
 │   ├── config.py             Rutas, zona horaria, fechas y URLs de las fuentes
 │   ├── ingest/               Descarga y normalización (OMIE, REData, Open-Meteo, reglas de publicación)
@@ -153,7 +152,6 @@ pulso-pvpc/
 ├── .github/                  CI y tarea diaria (pronóstico y web cada día)
 ├── netlify.toml              Compilación y publicación de la web en Netlify
 ├── pyproject.toml            Dependencias, extras y comandos de consola
-├── requirements.txt          Solo para la redirección de Streamlit Community Cloud
 └── LICENSE                   Licencia MIT
 ```
 
@@ -208,8 +206,6 @@ Para usar otra carpeta de datos, define la variable de entorno `PULSO_DATA_DIR` 
 La web se publica en Netlify (https://pulso-pvpc.netlify.app) con cada push a `main`: Netlify compila `web/` dentro de `site/` (`netlify.toml`). Los datos (`site/data/*.json`) los genera `python -m pulso.site`.
 
 La tarea diaria (`.github/workflows/diario.yml`, ver `.github/DIARIO.md`) descarga los datos, pronostica a las 14:00, regenera la web y sube el resultado a `main`. Una función programada de Netlify la lanza cada día como respaldo del cron de GitHub.
-
-La antigua web de Streamlit Community Cloud se ha retirado: `app/streamlit_app.py` solo redirige a Netlify para no romper enlaces antiguos.
 
 ## Hoja de ruta
 

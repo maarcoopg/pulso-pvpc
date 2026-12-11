@@ -1,2 +1,0 @@
-# Solo para Streamlit Community Cloud: app/streamlit_app.py redirige a la web de Netlify.
-streamlit>=1.46
