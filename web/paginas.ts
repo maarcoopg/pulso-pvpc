@@ -15,6 +15,7 @@ function cabeza(html: string, idioma: Idioma, id: VistaId): string {
     LANG: idioma, TITULO: id === 'inicio' ? meta.titulo : `${nav[id].nombre} · Pulso PVPC`,
     DESCRIPCION: meta.descripcion, OG: meta.og, LOCALE: meta.locale, LOCALE_ALT: DIC[idioma === 'es' ? 'en' : 'es'].meta.locale,
     URL: url(idioma), URL_ES: url('es'), URL_EN: url('en'), NOSCRIPT: meta.noscript,
+    IMAGEN: `${SITIO}/assets/${idioma === 'en' ? 'og-en' : 'og'}.png`,
   };
   return html.replace(/%%(\w+)%%/g, (_, k: string) => valores[k]);
 }
