@@ -88,6 +88,6 @@ process.stdout.write(JSON.stringify(cases.map(c => {
 def test_web_loads_shared_calculator():
     """La app React (web/) usa la misma calculadora que comprueban estos tests de paridad."""
     html = (ROOT / "web/index.html").read_text(encoding="utf-8")
-    assert '<script src="./assets/ahorro.js"></script>' in html
+    assert '<script src="/assets/ahorro.js"></script>' in html
     vista = (ROOT / "web/src/vistas/Calculadora.tsx").read_text(encoding="utf-8")
     assert "api.calcular(" in vista and "rango_horas(" in vista

@@ -1,5 +1,6 @@
 # site/data/*.json lo genera cada día `python -m pulso.site` (y se commitea); Netlify compila
-# la app React de web/ dentro de site/ (index.html + app/) y publica la carpeta.
+# la app React de web/ dentro de site/ y publica la carpeta. Hay un HTML por ruta e idioma
+# (proximos.html, en/proximos.html…): Netlify sirve /proximos y /en/proximos sin redirecciones.
 [build]
   publish = "site"
   command = "cd web && npm ci && npm run build"

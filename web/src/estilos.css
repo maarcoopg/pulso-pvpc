@@ -305,3 +305,14 @@ input[type=range] { flex: 1; accent-color: var(--azul); }
 .antelacion .play:hover { background: rgba(255,255,255,.12); }
 .leyenda .fantasma { background: var(--tinta-2); opacity: .35; height: 2px; border-radius: 1px; }
 .nota-cristal p + p { margin-top: .6rem; }
+
+/* --- Botón de idioma (esquina superior derecha) --- */
+.contenido { position: relative; }
+.idioma { position: absolute; top: .25rem; right: 0; z-index: 5; display: grid; place-items: center; min-width: 44px; height: 32px; padding: 0 .7rem;
+  border-radius: 99px; font: 500 .78rem var(--mono); color: var(--tinta); text-decoration: none; background: var(--cristal); border: 1px solid var(--cristal-borde);
+  backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); transition: background .2s, border-color .2s; }
+.idioma::after { content: ""; position: absolute; inset: -6px 0; } /* zona táctil de 44 px */
+.idioma:hover { background: rgba(76,149,240,.18); border-color: var(--azul); }
+.idioma:focus-visible { border-radius: 99px; }
+.idioma + .aviso { margin-top: 2.3rem; }
+.cabecera .kicker { max-width: calc(100% - 56px); }

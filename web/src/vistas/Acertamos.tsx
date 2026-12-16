@@ -3,7 +3,8 @@ import {Pause, Play} from 'lucide-react';
 import {useEffect, useMemo, useState} from 'react';
 import {Area, Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {BarraH, Cabecera, Cristal, Cuenta} from '../comp/ui';
-import {type Acertamos as Datos, json, num, valido, type Web} from '../lib/datos';
+import {IDIOMA, LOCALE, T} from '../i18n';
+import {type Acertamos as Datos, cargarAcertamos, eurMwh, num, valido, type Web} from '../lib/datos';
 
 const COLORES: Record<string, string> = {
   lgbm_meteo: 'var(--azul)', lgbm_direct: 'var(--verde)', persistence_last_day: 'var(--rojo)', lag7_weekly: 'var(--tinta-2)',
@@ -12,16 +13,15 @@ const COLORES: Record<string, string> = {
 export default function Acertamos({w}: {w: Web}) {
   const [a, setA] = useState<Datos | null>(null);
   const [error, setError] = useState(false);
-  useEffect(() => { json<Datos>('./data/acertamos.json').then(setA).catch(() => setError(true)); }, []);
+  useEffect(() => { cargarAcertamos().then(setA).catch(() => setError(true)); }, []);
 
   return (
     <>
-      <Cabecera kicker="02 · ¿Acertamos?" titulo="Lo que dijimos y lo que pasó.">
-        Cada día Pulso publica su pronóstico y lo guarda. Cuando llega el precio real, aquí se compara: elige un día y mira cómo
-        se fue prediciendo desde una semana antes (D+7) hasta dos días antes (D+2).
+      <Cabecera kicker={T.acertamos.kicker} titulo={T.acertamos.titulo}>
+        {T.acertamos.lead}
       </Cabecera>
-      {error && <p className="aviso">No se han podido cargar las comparaciones.</p>}
-      {!a && !error && <div className="cargando"><span className="latido" />Cargando…</div>}
+      {error && <p className="aviso">{T.acertamos.error}</p>}
+      {!a && !error && <div className="cargando"><span className="latido" />{T.acertamos.cargando}</div>}
       {a && <Contenido a={a} w={w} />}
     </>
   );
@@ -35,33 +35,32 @@ function Contenido({a, w}: {a: Datos; w: Web}) {
   return (
     <>
       <div className="rejilla kpis">
-        <Cristal className="kpi"><span className="kpi-etq">Error medio de Pulso</span>
+        <Cristal className="kpi"><span className="kpi-etq">{T.acertamos.errorMedio}</span>
           <div className="kpi-valor"><Cuenta valor={pulso?.mae} dec={1} /><small> €/MWh</small></div>
-          <p className="nota">en {a.n_horas} horas ya comprobadas</p></Cristal>
-        <Cristal className="kpi"><span className="kpi-etq">Frente a repetir el último día</span>
-          <div className="kpi-valor">{valido(mejora) ? <><Cuenta valor={mejora * 100} dec={0} /><small> % menos error</small></> : '—'}</div>
-          <p className="nota">la referencia sin modelo</p></Cristal>
-        <Cristal className="kpi"><span className="kpi-etq">Días comprobados</span>
+          <p className="nota">{T.acertamos.comprobadas(a.n_horas)}</p></Cristal>
+        <Cristal className="kpi"><span className="kpi-etq">{T.acertamos.frente}</span>
+          <div className="kpi-valor">{valido(mejora) ? <><Cuenta valor={mejora * 100} dec={0} /><small>{T.acertamos.menosError}</small></> : '—'}</div>
+          <p className="nota">{T.acertamos.sinModelo}</p></Cristal>
+        <Cristal className="kpi"><span className="kpi-etq">{T.acertamos.dias}</span>
           <div className="kpi-valor"><Cuenta valor={a.n_dias} dec={0} /></div>
-          <p className="nota">desde el {fecha(a.desde)}</p></Cristal>
+          <p className="nota">{T.acertamos.desde(fecha(a.desde))}</p></Cristal>
       </div>
-      {a.n_dias < 30 && <p className="nota">Aún son pocos días: estos números se moverán bastante hasta tener un mes o dos de pronósticos reales.
-        La prueba larga (365 días) está en Precisión y Backtest.</p>}
+      {a.n_dias < 30 && <p className="nota">{T.acertamos.pocosDias}</p>}
 
       <Explorador a={a} />
 
       <div className="rejilla dos">
         <Cristal className="tabla-modelos">
-          <h3>Error medio por modelo (€/MWh)</h3>
+          <h3>{T.acertamos.porModelo}</h3>
           <ul>{a.modelos.map(m => (
             <li key={m.id} className={m.principal ? 'principal' : ''}><span>{m.nombre}</span>
               <BarraH frac={(m.mae ?? 0) / (maxMae || 1)} color={COLORES[m.id]} /><b className="mono">{num(m.mae, 1)}</b></li>
           ))}</ul>
-          <p className="nota">Mismas horas para todos: las que Pulso pronosticó y ya tienen precio real.</p>
+          <p className="nota">{T.acertamos.mismasHoras}</p>
         </Cristal>
         <Cristal className="tarjeta-graf">
-          <div className="tarjeta-cab"><h3>Error según la antelación</h3>
-            <div className="leyenda"><span><i className="azul" />Pulso</span><span><i className="rojo" />Repetir el último día</span></div></div>
+          <div className="tarjeta-cab"><h3>{T.acertamos.porAntelacion}</h3>
+            <div className="leyenda"><span><i className="azul" />Pulso</span><span><i className="rojo" />{T.acertamos.repetir}</span></div></div>
           <div className="grafico" style={{height: 220}}>
             <ResponsiveContainer>
               <BarChart data={a.por_h} margin={{top: 6, right: 6, bottom: 0, left: 0}} barGap={2}>
@@ -71,7 +70,7 @@ function Contenido({a, w}: {a: Datos; w: Web}) {
                 <Tooltip cursor={{fill: 'rgba(255,255,255,.04)'}} content={({active, payload}) => {
                   if (!active || !payload?.length) return null;
                   const d = payload[0].payload as Datos['por_h'][number];
-                  return <div className="tooltip"><b>D+{d.h} · {d.n} horas</b>Pulso {num(d.mae, 1)}<small>repetir último día {num(d.mae_ref, 1)}</small></div>;
+                  return <div className="tooltip"><b>D+{d.h} · {T.acertamos.horas(d.n)}</b>Pulso {num(d.mae, 1)}<small>{T.acertamos.repetirMin} {num(d.mae_ref, 1)}</small></div>;
                 }} />
                 <Bar dataKey="mae" fill="var(--azul)" radius={[4, 4, 0, 0]} animationDuration={1000} />
                 <Bar dataKey="mae_ref" fill="var(--rojo)" fillOpacity={0.55} radius={[4, 4, 0, 0]} animationDuration={1200} />
@@ -86,7 +85,7 @@ function Contenido({a, w}: {a: Datos; w: Web}) {
   );
 }
 
-const fecha = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString('es-ES', {day: 'numeric', month: 'long'});
+const fecha = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateString(LOCALE, {day: 'numeric', month: 'long'});
 
 function Explorador({a}: {a: Datos}) {
   const [diaSel, setDiaSel] = useState(a.dias[0].date);
@@ -119,10 +118,10 @@ function Explorador({a}: {a: Datos}) {
 
   return (
     <Cristal className="tarjeta-graf acertamos">
-      <div className="tarjeta-cab"><h3>Elige un día</h3>
-        <div className="leyenda"><span><i className="tinta" />Precio real</span><span><i className="azul" />Pronóstico</span>
-          <span><i className="banda" />Franja publicada</span><span><i className="fantasma" />Otras antelaciones</span></div></div>
-      <div className="dias-sel" role="group" aria-label="Día">
+      <div className="tarjeta-cab"><h3>{T.acertamos.eligeDia}</h3>
+        <div className="leyenda"><span><i className="tinta" />{T.acertamos.precioReal}</span><span><i className="azul" />{T.acertamos.pronostico}</span>
+          <span><i className="banda" />{T.acertamos.franjaPub}</span><span><i className="fantasma" />{T.acertamos.otras}</span></div></div>
+      <div className="dias-sel" role="group" aria-label={T.acertamos.dia}>
         {a.dias.map(d => (
           <button key={d.date} type="button" aria-pressed={d.date === dia.date} onClick={() => setDiaSel(d.date)}>
             {d.date === dia.date && <motion.span layoutId="dia-sel" className="seg-fondo" transition={{type: 'spring', bounce: 0.2, duration: 0.45}} />}
@@ -130,10 +129,10 @@ function Explorador({a}: {a: Datos}) {
           </button>
         ))}
       </div>
-      {!pron.length ? <p className="nota">Para este día no hay pronósticos publicados.</p> : (
+      {!pron.length ? <p className="nota">{T.acertamos.sinPron}</p> : (
         <>
-          <div className="antelacion" role="group" aria-label="Antelación del pronóstico">
-            <button type="button" className="play" onClick={reproducir} aria-label={play ? 'Pausar' : 'Ver cómo cambió de D+7 a D+2'}>
+          <div className="antelacion" role="group" aria-label={T.acertamos.antelacion}>
+            <button type="button" className="play" onClick={reproducir} aria-label={play ? T.acertamos.pausar : T.acertamos.reproducir}>
               {play ? <Pause size={15} /> : <Play size={15} />}</button>
             {pron.map(p => (
               <button key={p.h} type="button" aria-pressed={p.h === actual?.h} onClick={() => { setPlay(false); setHSel(p.h); }}>
@@ -152,9 +151,9 @@ function Explorador({a}: {a: Datos}) {
                   if (!active || !payload?.length) return null;
                   const d = payload[0].payload as Record<string, number | null | [number, number]>;
                   const b = d.banda as [number, number] | null;
-                  return <div className="tooltip"><b>{String(d.hora)}</b>real {num(d.real as number, 1)} €/MWh
+                  return <div className="tooltip"><b>{String(d.hora)}</b>{T.acertamos.real} {eurMwh(d.real as number, 1)}
                     <span style={{color: 'var(--azul)'}}>D+{actual?.h} {num(d.pron as number, 1)}</span>
-                    {b && <small>franja {num(b[0], 0)}–{num(b[1], 0)}</small>}</div>;
+                    {b && <small>{T.acertamos.franja} {num(b[0], 0)}–{num(b[1], 0)}</small>}</div>;
                 }} />
                 <Area dataKey="banda" stroke="none" fill="var(--azul)" fillOpacity={0.16} isAnimationActive={false} />
                 {pron.filter(p => p.h !== actual?.h).map(p => (
@@ -168,9 +167,9 @@ function Explorador({a}: {a: Datos}) {
           <AnimatePresence mode="wait">
             {actual && (
               <motion.p key={`${dia.date}-${actual.h}`} className="mapa-info mono" initial={{opacity: 0, y: 4}} animate={{opacity: 1, y: 0}} exit={{opacity: 0}}>
-                Pronóstico emitido el {actual.run_label} (D+{actual.h}): error medio {num(actual.mae, 1)} €/MWh
-                {valido(actual.mae_ref) && <> · repetir el último día {num(actual.mae_ref, 1)}</>}
-                {valido(actual.dentro) && <> · {num(actual.dentro, 0)} % de las horas dentro de la franja</>}
+                {T.acertamos.emitido(actual.run_label, actual.h, num(actual.mae, 1))}
+                {valido(actual.mae_ref) && <> · {T.acertamos.repetirInfo} {IDIOMA === 'en' ? eurMwh(actual.mae_ref, 1) : num(actual.mae_ref, 1)}</>}
+                {valido(actual.dentro) && <> · {T.acertamos.dentroDe(num(actual.dentro, 0))}</>}
               </motion.p>
             )}
           </AnimatePresence>
@@ -187,45 +186,40 @@ function Banda({b, franja, nominal}: {b: NonNullable<Datos['banda']>; franja: Da
   const meses = b.por_mes.map(m => ({label: m.label, fija: m.fija.cobertura, adapt: m.adaptativa.cobertura}));
   return (
     <>
-      <h2 className="subtitulo">¿La franja es demasiado ancha?</h2>
-      <p className="nota">La franja marca dónde debería caer el precio {nominal} de cada 100 horas. Si acierta siempre, no es que el modelo sea
-        perfecto: es que la franja es más ancha de lo necesario y dice poco.</p>
+      <h2 className="subtitulo">{T.acertamos.ancha}</h2>
+      <p className="nota">{T.acertamos.anchaNota(nominal)}</p>
       <div className="rejilla kpis">
-        <Cristal className="kpi"><span className="kpi-etq">Franja publicada · días reales</span>
-          <div className="kpi-valor"><Cuenta valor={franja.cobertura} dec={0} /><small> % dentro</small></div>
-          <p className="nota">ancho medio {num(franja.ancho, 0)} €/MWh</p></Cristal>
-        <Cristal className="kpi"><span className="kpi-etq">Franja fija · backtest 1 año</span>
-          <div className="kpi-valor"><Cuenta valor={b.backtest.fija.cobertura} dec={1} /><small> % dentro</small></div>
-          <p className="nota">ancho medio {num(b.backtest.fija.ancho, 0)} €/MWh</p></Cristal>
-        <Cristal className="kpi" acento><span className="kpi-etq">Banda adaptativa · backtest</span>
-          <div className="kpi-valor"><Cuenta valor={b.backtest.adaptativa.cobertura} dec={1} /><small> % dentro</small></div>
-          <p className="nota">ancho medio {num(b.backtest.adaptativa.ancho, 0)} €/MWh · objetivo {nominal} %</p></Cristal>
+        <Cristal className="kpi"><span className="kpi-etq">{T.acertamos.kpiPub}</span>
+          <div className="kpi-valor"><Cuenta valor={franja.cobertura} dec={0} /><small>{T.acertamos.dentro}</small></div>
+          <p className="nota">{T.acertamos.ancho(num(franja.ancho, 0))}</p></Cristal>
+        <Cristal className="kpi"><span className="kpi-etq">{T.acertamos.kpiFija}</span>
+          <div className="kpi-valor"><Cuenta valor={b.backtest.fija.cobertura} dec={1} /><small>{T.acertamos.dentro}</small></div>
+          <p className="nota">{T.acertamos.ancho(num(b.backtest.fija.ancho, 0))}</p></Cristal>
+        <Cristal className="kpi" acento><span className="kpi-etq">{T.acertamos.kpiAdapt}</span>
+          <div className="kpi-valor"><Cuenta valor={b.backtest.adaptativa.cobertura} dec={1} /><small>{T.acertamos.dentro}</small></div>
+          <p className="nota">{T.acertamos.ancho(num(b.backtest.adaptativa.ancho, 0))}{T.acertamos.objetivo(nominal)}</p></Cristal>
       </div>
       <Cristal className="nota-cristal">
-        <h3>Qué está pasando</h3>
-        <p>En un año entero la franja fija no peca de ancha, sino de estrecha: contuvo el precio el {num(b.backtest.fija.cobertura, 1)} % de las
-          horas, por debajo del {nominal} %. El problema es que se calibra con los últimos 56 días y aplica el mismo margen a todo. Octubre y
-          noviembre fueron muy volátiles, así que en diciembre, con precios estables y errores pequeños, la franja se quedó enorme.</p>
-        <p>La banda adaptativa escala el margen con el error de Pulso en los últimos {b.escala_dias} días ya comprobados (y su forma, con
-          {' '}{b.ventana_dias} días de historia): se estrecha cuando el modelo acierta y se ensancha cuando el mercado se agita. En el backtest
-          contiene el precio el {num(b.backtest.adaptativa.cobertura, 1)} % de las veces, mucho más cerca del objetivo.</p>
+        <h3>{T.acertamos.quePasa}</h3>
+        <p>{T.acertamos.pasa1(num(b.backtest.fija.cobertura, 1), nominal)}</p>
+        <p>{T.acertamos.pasa2(b.escala_dias, b.ventana_dias, num(b.backtest.adaptativa.cobertura, 1))}</p>
       </Cristal>
       <div className="rejilla dos">
         {hs.length > 0 && (
           <Cristal className="tabla-modelos">
-            <h3>Margen de la banda adaptativa hoy</h3>
+            <h3>{T.acertamos.margenHoy}</h3>
             <ul>{hs.map(h => {
               const c = hoy[String(h)];
               return <li key={h}><span>D+{h}</span><BarraH frac={(c.abajo + c.arriba) / maxM} color="var(--verde)" />
                 <b className="mono">±{num((c.abajo + c.arriba) / 2, 0)}</b></li>;
             })}</ul>
-            <p className="nota">€/MWh alrededor del pronóstico, frente a ±{num((franja.ancho ?? NaN) / 2, 0)} de media con la franja publicada estos días.
-              {b.hoy?.metodo === 'simulada' && ' El pronóstico de hoy aún salió con la franja fija; la adaptativa se publica desde la próxima ejecución.'}</p>
+            <p className="nota">{T.acertamos.margenNota(num((franja.ancho ?? NaN) / 2, 0))}
+              {b.hoy?.metodo === 'simulada' && T.acertamos.simulada}</p>
           </Cristal>
         )}
         <Cristal className="tarjeta-graf">
-          <div className="tarjeta-cab"><h3>% de horas dentro, mes a mes (backtest)</h3>
-            <div className="leyenda"><span><i className="rojo" />Fija</span><span><i className="verde" />Adaptativa</span></div></div>
+          <div className="tarjeta-cab"><h3>{T.acertamos.porMes}</h3>
+            <div className="leyenda"><span><i className="rojo" />{T.acertamos.fija}</span><span><i className="verde" />{T.acertamos.adaptativa}</span></div></div>
           <div className="grafico" style={{height: 240}}>
             <ResponsiveContainer>
               <ComposedChart data={meses} margin={{top: 10, right: 8, bottom: 0, left: 0}}>
@@ -234,15 +228,15 @@ function Banda({b, franja, nominal}: {b: NonNullable<Datos['banda']>; franja: Da
                 <YAxis tickLine={false} axisLine={false} width={34} domain={[40, 100]} />
                 <ReferenceLine y={nominal} stroke="var(--tinta-2)" strokeDasharray="4 4" />
                 <Tooltip content={({active, payload}) => active && payload?.length ? (
-                  <div className="tooltip"><b>{String(payload[0].payload.label)}</b>fija {num(payload[0].payload.fija, 0)} %
-                    <small>adaptativa {num(payload[0].payload.adapt, 0)} %</small></div>) : null} />
+                  <div className="tooltip"><b>{String(payload[0].payload.label)}</b>{T.acertamos.tipFija(num(payload[0].payload.fija, 0))}
+                    <small>{T.acertamos.tipAdapt(num(payload[0].payload.adapt, 0))}</small></div>) : null} />
                 <Legend content={() => null} />
                 <Line dataKey="fija" stroke="var(--rojo)" strokeWidth={1.8} dot={{r: 2.5, strokeWidth: 0, fill: 'var(--rojo)'}} />
                 <Line dataKey="adapt" stroke="var(--verde)" strokeWidth={2.4} dot={{r: 3, strokeWidth: 0, fill: 'var(--verde)'}} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <p className="nota">La línea discontinua es el objetivo del {nominal} %.</p>
+          <p className="nota">{T.acertamos.linea(nominal)}</p>
         </Cristal>
       </div>
     </>

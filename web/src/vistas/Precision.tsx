@@ -1,7 +1,9 @@
 import {CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {BarraH, Cabecera, Cristal, Cuenta} from '../comp/ui';
+import {T} from '../i18n';
 import {num, pct, type Web} from '../lib/datos';
 
+const P = T.precision;
 const COLORES: Record<string, string> = {
   lgbm_meteo: 'var(--azul)', lgbm_direct: 'var(--verde)', lasso_ar: 'var(--ambar)',
   persistence_last_day: 'var(--rojo)', lag7_weekly: 'var(--tinta-2)',
@@ -16,13 +18,12 @@ export default function Precision({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="05 · Precisión" titulo="Cuánto se equivoca, según la antelación.">
-        Error absoluto medio (MAE) del backtest {w.periodo ?? ''}, por días de antelación. Más bajo es mejor. La referencia
-        honesta es repetir el último día publicado: es lo que haría cualquiera sin modelo.
+      <Cabecera kicker={P.kicker} titulo={P.titulo}>
+        {P.lead(w.periodo ?? '')}
       </Cabecera>
       <div className="rejilla dos">
         <Cristal className="tarjeta-graf ancha">
-          <div className="tarjeta-cab"><h3>MAE por antelación (€/MWh)</h3></div>
+          <div className="tarjeta-cab"><h3>{P.mae}</h3></div>
           <div className="grafico" style={{height: 320}}>
             <ResponsiveContainer>
               <LineChart data={datos} margin={{top: 10, right: 12, bottom: 0, left: 0}}>
@@ -42,14 +43,14 @@ export default function Precision({w}: {w: Web}) {
           </div>
         </Cristal>
         <Cristal className="tabla-modelos">
-          <h3>Mejora sobre «repetir el último día»</h3>
+          <h3>{P.mejora}</h3>
           <ul>{hs.map(h => (
             <li key={h}><span>D+{h}</span><BarraH frac={p.skill[h] / maxSkill} color="var(--verde)" /><b className="mono">{pct(p.skill[h])}</b></li>
           ))}</ul>
-          {w.hero && <p className="kpi-valor grande"><Cuenta valor={w.hero.skill * 100} dec={1} /> <small>% de media</small></p>}
+          {w.hero && <p className="kpi-valor grande"><Cuenta valor={w.hero.skill * 100} dec={1} /> <small>{P.deMedia}</small></p>}
         </Cristal>
       </div>
-      {w.cobertura && <Cristal className="nota-cristal"><h3>Franja de incertidumbre</h3><p>{w.cobertura}</p></Cristal>}
+      {w.cobertura && <Cristal className="nota-cristal"><h3>{P.franja}</h3><p>{w.cobertura}</p></Cristal>}
       <div className="rejilla kpis">
         {p.modelos.map(m => (
           <Cristal key={m.id} className={`modelo ${m.principal ? 'principal' : ''}`}>

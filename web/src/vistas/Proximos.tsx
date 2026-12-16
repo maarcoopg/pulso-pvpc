@@ -2,7 +2,10 @@ import {motion} from 'motion/react';
 import {Fragment, useMemo, useState} from 'react';
 import {Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {Cabecera, Cristal, Cuenta, Sparkline} from '../comp/ui';
-import {diaMadrid, horaMadrid, num, valido, type Web} from '../lib/datos';
+import {T} from '../i18n';
+import {diaMadrid, eurMwh, horaMadrid, num, valido, type Web} from '../lib/datos';
+
+const P = T.proximos;
 
 export default function Proximos({w}: {w: Web}) {
   const p = w.proximos;
@@ -14,11 +17,11 @@ export default function Proximos({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="01 · Próximos días" titulo={p.titulo}>{p.lead}</Cabecera>
+      <Cabecera kicker={P.kicker} titulo={p.titulo}>{p.lead}</Cabecera>
       <Cristal className="tarjeta-graf">
-        <div className="tarjeta-cab"><h3>Precio mayorista por hora</h3>
-          <div className="leyenda">{p.d1_publicado && <span><i className="tinta" />Publicado</span>}
-            <span><i className="azul" />Pronóstico</span><span><i className="banda" />Franja del {w.nominal} %</span></div></div>
+        <div className="tarjeta-cab"><h3>{P.precioHora}</h3>
+          <div className="leyenda">{p.d1_publicado && <span><i className="tinta" />{P.publicado}</span>}
+            <span><i className="azul" />{P.pronostico}</span><span><i className="banda" />{P.franjaDel(w.nominal)}</span></div></div>
         <div className="grafico" style={{height: 300}}>
           <ResponsiveContainer>
             <ComposedChart data={datos} margin={{top: 10, right: 8, bottom: 0, left: 0}}>
@@ -29,8 +32,8 @@ export default function Proximos({w}: {w: Web}) {
                 if (!active || !payload?.length) return null;
                 const d = payload[0].payload as (typeof datos)[number];
                 const v = d.pub ?? d.est;
-                return <div className="tooltip"><b>{diaMadrid(d.ms)} · {horaMadrid(d.ms)}:00</b>{num(v, 1)} €/MWh
-                  {d.banda && <small>franja {num(d.banda[0], 0)}–{num(d.banda[1], 0)}</small>}</div>;
+                return <div className="tooltip"><b>{diaMadrid(d.ms)} · {horaMadrid(d.ms)}:00</b>{eurMwh(v, 1)}
+                  {d.banda && <small>{P.franja} {num(d.banda[0], 0)}–{num(d.banda[1], 0)}</small>}</div>;
               }} />
               <Area dataKey="banda" stroke="none" fill="var(--azul)" fillOpacity={0.18} animationDuration={1200} connectNulls={false} />
               <Line dataKey="pub" stroke="var(--tinta)" strokeWidth={2} dot={false} animationDuration={1200} />
@@ -40,20 +43,19 @@ export default function Proximos({w}: {w: Web}) {
         </div>
       </Cristal>
 
-      <h2 className="subtitulo">Las 3 horas más baratas de cada día</h2>
+      <h2 className="subtitulo">{P.tresBaratas}</h2>
       <div className="rejilla dias">
         {p.dias.map(d => (
           <Cristal key={d.date} className={`dia ${d.estimado ? 'est' : ''}`}>
             <div className="dia-cab"><span><b>{d.label}</b><small>{d.etiqueta}</small></span>
-              <span className="dia-media"><Cuenta valor={d.media} dec={0} /><small>€/MWh media</small></span></div>
+              <span className="dia-media"><Cuenta valor={d.media} dec={0} /><small>{P.media}</small></span></div>
             <Sparkline valores={d.curva} color={d.estimado ? 'var(--azul)' : 'var(--tinta)'} alto={40} />
-            <div className="chips-fila">{d.baratas.map(x => <span key={x} className={`chip ${d.estimado ? 'est' : ''}`}>{x}h</span>)}
-              {d.franja_baratas && <small className="tenue">esas horas {num(d.franja_baratas[0], 0)}–{num(d.franja_baratas[1], 0)}</small>}</div>
+            <div className="chips-fila">{d.baratas.map(x => <span key={x} className={`chip ${d.estimado ? 'est' : ''}`}>{T.hora(x)}</span>)}
+              {d.franja_baratas && <small className="tenue">{P.esasHoras} {num(d.franja_baratas[0], 0)}–{num(d.franja_baratas[1], 0)}</small>}</div>
           </Cristal>
         ))}
       </div>
-      {valido(p.ancho_franja) && <p className="nota">En los días pronosticados (borde discontinuo) el orden es una estimación: la franja
-        del {w.nominal} % mide de mediana {num(p.ancho_franja, 0)} €/MWh de ancho, así que horas con precios parecidos pueden cambiar de puesto.</p>}
+      {valido(p.ancho_franja) && <p className="nota">{P.notaFranja(w.nominal, num(p.ancho_franja, 0))}</p>}
 
       <MapaSemana w={w} />
     </>
@@ -61,7 +63,7 @@ export default function Proximos({w}: {w: Web}) {
 }
 
 const NIVELES = ['barato', 'medio', 'caro'] as const;
-type Celda = {t: string; ms: number; v: number; tipo: string; hora: number; vez: number};
+type Celda = {t: string; ms: number; v: number; tipo: 'publicado' | 'estimado'; hora: number; vez: number};
 
 function MapaSemana({w}: {w: Web}) {
   const [sel, setSel] = useState<string | null>(null);
@@ -91,23 +93,23 @@ function MapaSemana({w}: {w: Web}) {
 
   return (
     <Cristal className="mapa">
-      <div className="tarjeta-cab"><h3>Mapa de la semana</h3>
-        <div className="leyenda">{NIVELES.map(n => <span key={n}><i className={n} />{n[0].toUpperCase() + n.slice(1)}</span>)}
-          <span><i className="punto" />3 más baratas del día</span></div></div>
-      <p className="nota">Cada casilla es una hora. El color compara con toda la semana: un tercio barato, otro medio y otro caro.</p>
+      <div className="tarjeta-cab"><h3>{P.mapa}</h3>
+        <div className="leyenda">{NIVELES.map(n => <span key={n}><i className={n} />{T.niveles[n][0].toUpperCase() + T.niveles[n].slice(1)}</span>)}
+          <span><i className="punto" />{P.tresDelDia}</span></div></div>
+      <p className="nota">{P.notaMapa}</p>
       <div className="mapa-rejilla" style={{gridTemplateColumns: `2.4rem repeat(${dias.length}, minmax(0, 1fr))`}} onMouseLeave={() => setSel(null)}>
         <span />
         {dias.map(d => <span key={d} className="mapa-col mono">{diaMadrid(celdas.get(d)![0].ms)}</span>)}
         {filas.map(([hora, vez], fi) => (
           <Fragment key={`${hora}-${vez}`}>
-            <span className="mapa-hora mono">{vez ? `${String(hora).padStart(2, '0')}h²` : hora % 4 === 0 ? `${String(hora).padStart(2, '0')}h` : ''}</span>
+            <span className="mapa-hora mono">{vez ? `${T.hora(String(hora).padStart(2, '0'))}²` : hora % 4 === 0 ? T.hora(String(hora).padStart(2, '0')) : ''}</span>
             {dias.map((d, j) => {
               const c = celdas.get(d)!.find(x => x.hora === hora && x.vez === vez);
               if (!c) return <span key={d} className="celda vacia" />;
-              const etq = `${diaMadrid(c.ms)} ${horaMadrid(c.ms)}:00${vez ? ' (2ª)' : ''}`;
+              const etq = `${diaMadrid(c.ms)} ${horaMadrid(c.ms)}:00${vez ? T.segundaVez : ''}`;
               return (
                 <motion.button key={d} type="button" className={`celda ${NIVELES[nivel(c.v)]} ${sel === c.t ? 'sel' : ''}`}
-                  aria-label={`${etq}, ${num(c.v, 1)} €/MWh`}
+                  aria-label={`${etq}, ${eurMwh(c.v, 1)}`}
                   initial={{opacity: 0, scale: 0.6}} whileInView={{opacity: 1, scale: 1}} viewport={{once: true}}
                   transition={{delay: (j * 24 + fi) * 0.0025, duration: 0.3}}
                   onMouseEnter={() => setSel(c.t)} onFocus={() => setSel(c.t)} onClick={() => setSel(c.t)}>
@@ -118,7 +120,7 @@ function MapaSemana({w}: {w: Web}) {
           </Fragment>
         ))}
       </div>
-      <p className="mapa-info mono" aria-live="polite">{info ? `${diaMadrid(info.ms)} · ${horaMadrid(info.ms)}:00${info.vez ? ' (2ª)' : ''} · ${num(info.v, 1)} €/MWh · ${NIVELES[nivel(info.v)]} · ${info.tipo}` : 'Pasa el dedo o el ratón por una casilla'}</p>
+      <p className="mapa-info mono" aria-live="polite">{info ? `${diaMadrid(info.ms)} · ${horaMadrid(info.ms)}:00${info.vez ? T.segundaVez : ''} · ${eurMwh(info.v, 1)} · ${T.niveles[NIVELES[nivel(info.v)]]} · ${T.tipos[info.tipo]}` : P.pista}</p>
     </Cristal>
   );
 }
