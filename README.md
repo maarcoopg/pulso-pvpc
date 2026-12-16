@@ -203,7 +203,7 @@ Para usar otra carpeta de datos, define la variable de entorno `PULSO_DATA_DIR` 
 
 ## Despliegue
 
-La web se publica en Netlify (https://pulso-pvpc.netlify.app) con cada push a `main`: Netlify compila `web/` dentro de `site/` (`netlify.toml`). Los datos (`site/data/*.json`) los genera `python -m pulso.site`.
+La web se publica en Netlify (https://pulso-pvpc.netlify.app) con cada push a `main`: Netlify compila `web/` dentro de `site/` (`netlify.toml`). La versión en inglés está en `/en` (mismas rutas con ese prefijo; textos en `web/src/i18n/`). Los datos (`site/data/*.json`) los genera `python -m pulso.site`.
 
 La tarea diaria (`.github/workflows/diario.yml`, ver `.github/DIARIO.md`) descarga los datos, pronostica a las 14:00, regenera la web y sube el resultado a `main`. Una función programada de Netlify la lanza cada día como respaldo del cron de GitHub.
 

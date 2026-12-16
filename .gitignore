@@ -17,5 +17,6 @@ dist/
 
 # App React (web/): node_modules y lo que compila Vite dentro de site/ (lo hace Netlify)
 web/node_modules/
-site/index.html
+site/*.html
+site/en/
 site/app/

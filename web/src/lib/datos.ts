@@ -1,4 +1,6 @@
 // Contrato de site/data/web.json (lo escribe src/pulso/site/web.py) y utilidades de formato.
+import {acertamosEn, webEn, etiqueta, ordinal} from '../i18n/datosEn';
+import {IDIOMA, LOCALE, T} from '../i18n';
 
 export type Hora = {t: string; label: string; v: number | null};
 export type DiaHoy = {date: string; label: string; kind: string; source: string; pvpc: boolean; hours: Hora[]};
@@ -16,7 +18,7 @@ export type Oraculo = {
   titular: Record<string, FilaOraculo | null>;
   por_horizonte: Record<string, Record<string, number | null>>;
   modelos_d2: Record<string, Record<string, FilaOraculo | null>>;
-  coche: {kwh: number; horas: number; ahorro_anual_eur: number; ahorro_oraculo_anual_eur: number} | null;
+  coche: {kwh: number; horas: number; ahorro_anual_eur: number; ahorro_oraculo_anual_eur: number; nota?: string} | null;
 };
 export type Backtest = {
   horizontes: number[]; meses: {id: string; label: string}[];
@@ -57,10 +59,18 @@ export type Web = {
 };
 
 export async function cargarWeb(): Promise<Web> {
-  const r = await fetch('./data/web.json', {cache: 'no-cache'});
+  const r = await fetch('/data/web.json', {cache: 'no-cache'});
   if (!r.ok) throw new Error('web.json ' + r.status);
-  return r.json();
+  const w: Web = await r.json();
+  return IDIOMA === 'en' ? webEn(w) : w;
 }
+export async function cargarAcertamos(): Promise<Acertamos> {
+  const a = await json<Acertamos>('/data/acertamos.json');
+  return IDIOMA === 'en' ? acertamosEn(a) : a;
+}
+/** 'vie 11 dic' y '02:00 (1ª)' en el idioma de la página. */
+export const etiquetaDia = (s: string) => (IDIOMA === 'en' ? etiqueta(s) : s);
+export const etiquetaHoras = (s: string) => (IDIOMA === 'en' ? ordinal(s) : s);
 
 const cache = new Map<string, Promise<unknown>>();
 export function json<T>(url: string): Promise<T> {
@@ -72,19 +82,22 @@ export const valido = (x: unknown): x is number => typeof x === 'number' && Numb
 const nfs = new Map<number, Intl.NumberFormat>();
 export function num(x: number | null | undefined, dec = 1): string {
   if (!valido(x)) return '—';
-  if (!nfs.has(dec)) nfs.set(dec, new Intl.NumberFormat('es-ES', {minimumFractionDigits: dec, maximumFractionDigits: dec}));
+  if (!nfs.has(dec)) nfs.set(dec, new Intl.NumberFormat(LOCALE, {minimumFractionDigits: dec, maximumFractionDigits: dec}));
   return nfs.get(dec)!.format(x);
 }
-export const pct = (x: number | null | undefined, dec = 1) => (valido(x) ? num(x * 100, dec) + ' %' : '—');
+export const pct = (x: number | null | undefined, dec = 1) => (valido(x) ? num(x * 100, dec) + T.espPct + '%' : '—');
+export const eur = (x: number, dec = 2) => T.eurA + num(x, dec) + T.eurD;
+export const eurMwh = (x: number | null | undefined, dec = 1) => (IDIOMA === 'en' && valido(x) ? `€${num(x, dec)}/MWh` : `${num(x, dec)} €/MWh`);
 
-const fmtHora = new Intl.DateTimeFormat('es-ES', {timeZone: 'Europe/Madrid', hour: '2-digit', hourCycle: 'h23'});
-const fmtDia = new Intl.DateTimeFormat('es-ES', {timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric'});
+const fmtHora = new Intl.DateTimeFormat(LOCALE, {timeZone: 'Europe/Madrid', hour: '2-digit', hourCycle: 'h23'});
+const fmtDia = new Intl.DateTimeFormat(LOCALE, {timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric'});
 export const horaMadrid = (t: string | number) => fmtHora.format(new Date(t));
 export const diaMadrid = (t: string | number) => fmtDia.format(new Date(t));
 
 export function saludo(ahora = new Date()): string {
   const h = Number(fmtHora.format(ahora));
-  return h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
+  const s = T.inicio.saludos, mediodia = IDIOMA === 'en' ? 12 : 14, noche = IDIOMA === 'en' ? 18 : 21;
+  return h < 6 ? s.noche : h < mediodia ? s.manana : h < noche ? s.tarde : s.noche;
 }
 
 // Lógica compartida con los tests (site/assets/hoy.js y ahorro.js, scripts clásicos).

@@ -1,8 +1,11 @@
 import {useEffect, useMemo, useState} from 'react';
 import {Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
 import {Cabecera, Cristal, Cuenta, Kpi, Segmentos} from '../comp/ui';
+import {T} from '../i18n';
 import {diaMadrid, horaMadrid, json, num, type Web} from '../lib/datos';
 import {Gauge, Shield, ShieldCheck} from 'lucide-react';
+
+const B = T.backtest;
 
 type Serie = {t0: number; dt?: number[]; y: (number | null)[]; yhat: (number | null)[]; p10: (number | null)[]; p90: (number | null)[]};
 
@@ -15,7 +18,7 @@ export default function Backtest({w}: {w: Web}) {
   const [error, setError] = useState(false);
   useEffect(() => {
     let vivo = true; setError(false);
-    json<Serie>(`./data/backtest/${clave}.json`).then(s => vivo && setSerie({clave, s})).catch(() => vivo && setError(true));
+    json<Serie>(`/data/backtest/${clave}.json`).then(s => vivo && setSerie({clave, s})).catch(() => vivo && setError(true));
     return () => { vivo = false; };
   }, [clave]);
   // solo se pinta la serie de la selección actual (no la anterior mientras carga la nueva)
@@ -32,28 +35,27 @@ export default function Backtest({w}: {w: Web}) {
 
   return (
     <>
-      <Cabecera kicker="06 · Explorador del backtest" titulo="Pronóstico frente a lo que pasó, mes a mes.">
-        Cada punto azul se calculó con los datos disponibles a las {w.corte} de {h} día{h > 1 ? 's' : ''} antes, sin mirar el futuro.
-        La línea clara es el precio real.
+      <Cabecera kicker={B.kicker} titulo={B.titulo}>
+        {B.lead(w.corte, h)}
       </Cabecera>
       <div className="controles">
-        <Segmentos etiqueta="Antelación" valor={h} onCambio={setH} opciones={b.horizontes.map(x => ({v: x, t: `D+${x}`}))} />
+        <Segmentos etiqueta={B.antelacion} valor={h} onCambio={setH} opciones={b.horizontes.map(x => ({v: x, t: `D+${x}`}))} />
         <label className="rango">
           <span className="mono">{b.meses[im]?.label}</span>
-          <input type="range" min={0} max={b.meses.length - 1} value={im} onChange={e => setM(b.meses[Number(e.target.value)].id)} aria-label="Mes" />
+          <input type="range" min={0} max={b.meses.length - 1} value={im} onChange={e => setM(b.meses[Number(e.target.value)].id)} aria-label={B.mes} />
         </label>
       </div>
       <div className="rejilla kpis">
-        <Kpi icono={<Gauge size={16} />} etiqueta={`Error medio · ${b.meses[im]?.label}`} color="var(--azul)"><Cuenta valor={st[m]?.mae} dec={1} /> <small>€/MWh</small></Kpi>
-        <Kpi icono={<Shield size={16} />} etiqueta="Dentro de la franja (mes)" color="var(--verde)"><Cuenta valor={st[m]?.cov} dec={0} /> <small>%</small></Kpi>
-        <Kpi icono={<ShieldCheck size={16} />} etiqueta={`Dentro de la franja (año, D+${h})`} color="var(--ambar)"
-          pie={<span className="tenue">objetivo {w.nominal} %</span>}><Cuenta valor={st.cov_h} dec={0} /> <small>%</small></Kpi>
+        <Kpi icono={<Gauge size={16} />} etiqueta={B.errorMedio(b.meses[im]?.label)} color="var(--azul)"><Cuenta valor={st[m]?.mae} dec={1} /> <small>€/MWh</small></Kpi>
+        <Kpi icono={<Shield size={16} />} etiqueta={B.dentroMes} color="var(--verde)"><Cuenta valor={st[m]?.cov} dec={0} />{T.espPct}<small>%</small></Kpi>
+        <Kpi icono={<ShieldCheck size={16} />} etiqueta={B.dentroAno(h)} color="var(--ambar)"
+          pie={<span className="tenue">{B.objetivo(w.nominal)}</span>}><Cuenta valor={st.cov_h} dec={0} />{T.espPct}<small>%</small></Kpi>
       </div>
       <Cristal className="tarjeta-graf">
         <div className="tarjeta-cab"><h3>{b.meses[im]?.label} · D+{h}</h3>
-          <div className="leyenda"><span><i className="tinta" />Real</span><span><i className="azul" />Pronóstico</span><span><i className="banda" />Franja</span></div></div>
+          <div className="leyenda"><span><i className="tinta" />{B.real}</span><span><i className="azul" />{B.pronostico}</span><span><i className="banda" />{B.franja}</span></div></div>
         <div className="grafico" style={{height: 340}}>
-          {error ? <p className="nota">No se ha podido cargar este mes.</p> : (
+          {error ? <p className="nota">{B.error}</p> : (
             <ResponsiveContainer>
               <ComposedChart data={datos} margin={{top: 10, right: 8, bottom: 0, left: 0}}>
                 <XAxis dataKey="ms" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={lunes} tickFormatter={diaMadrid} tickLine={false} axisLine={false} />
@@ -61,7 +63,7 @@ export default function Backtest({w}: {w: Web}) {
                 <Tooltip content={({active, payload}) => {
                   if (!active || !payload?.length) return null;
                   const d = payload[0].payload as (typeof datos)[number];
-                  return <div className="tooltip"><b>{diaMadrid(d.ms)} · {horaMadrid(d.ms)}:00</b><span>real {num(d.y, 1)}</span><span>pronóstico {num(d.yhat, 1)}</span></div>;
+                  return <div className="tooltip"><b>{diaMadrid(d.ms)} · {horaMadrid(d.ms)}:00</b><span>{B.tipReal} {num(d.y, 1)}</span><span>{B.tipPron} {num(d.yhat, 1)}</span></div>;
                 }} />
                 <Area dataKey="banda" stroke="none" fill="var(--azul)" fillOpacity={0.16} animationDuration={900} />
                 <Line dataKey="y" stroke="var(--tinta)" strokeWidth={1.4} dot={false} animationDuration={900} />
